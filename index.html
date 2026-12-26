@@ -3,17 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>凱勝工程行｜估價單系統 (五頁籤版)</title>
+  <title>凱勝工程行｜材料成本與估價單系統</title>
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Vue 3 CDN -->
   <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
-  <!-- SheetJS (xlsx) CDN -->
+  <!-- SheetJS (xlsx) CDN for Excel import/export -->
   <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
   <!-- Google Fonts: Noto Sans TC -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700;900&display=swap" rel="stylesheet" />
 
   <style>
     body {
@@ -22,7 +22,27 @@
       color: #1e293b;
     }
 
-    /* 省墨水傳統三聯式估價單樣式（深紫黑細框線、純白底） */
+    /* 字體放大縮小支援 */
+    html.font-scale-normal { font-size: 16px; }
+    html.font-scale-large  { font-size: 18px; }
+    html.font-scale-xlarge { font-size: 20px; }
+
+    /* 語音輸入呼吸燈動畫 */
+    @keyframes micPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.55); }
+      50% { box-shadow: 0 0 0 8px rgba(225, 29, 72, 0); }
+    }
+    .mic-active {
+      background-color: #e11d48 !important;
+      color: #ffffff !important;
+      animation: micPulse 1.3s infinite;
+    }
+
+    /* 隱藏橫向捲動軸 */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* 省墨水傳統三聯式估價單樣式（純白底、深紫黑細框線） */
     .estimate-paper {
       background-color: #ffffff;
       border: 2px solid #2e1f4d;
@@ -39,26 +59,6 @@
       border-bottom: 2px solid #2e1f4d !important;
     }
 
-    /* 隱藏橫向捲軸 */
-    .no-scrollbar::-webkit-scrollbar {
-      display: none;
-    }
-    .no-scrollbar {
-      -ms-overflow-style: none;
-      scrollbar-width: none;
-    }
-
-    /* 語音輸入呼吸燈動畫 */
-    @keyframes voicePulse {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.55); }
-      50% { box-shadow: 0 0 0 6px rgba(225, 29, 72, 0); }
-    }
-    .voice-listening {
-      background-color: #e11d48 !important;
-      color: #ffffff !important;
-      animation: voicePulse 1.2s infinite;
-    }
-
     /* 移除數字輸入框預設箭頭 */
     input[type="number"]::-webkit-inner-spin-button,
     input[type="number"]::-webkit-outer-spin-button {
@@ -69,259 +69,289 @@
       -moz-appearance: textfield;
     }
 
-    /* 列印專用 CSS */
+    /* 列印專用 CSS：輸出乾淨 A4 直式省墨水白底 PDF */
     @media print {
-      @page {
-        size: A4 portrait;
-        margin: 10mm;
-      }
-      html {
-        font-size: 100% !important;
-      }
-      body {
-        background-color: #ffffff !important;
-        margin: 0 !important;
-        padding: 0 !important;
-      }
-      .no-print {
-        display: none !important;
-      }
-      .print-container {
-        max-width: 100% !important;
-        width: 100% !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        box-shadow: none !important;
-      }
-      .estimate-paper {
-        border: 2px solid #111827 !important;
-        box-shadow: none !important;
-        padding: 12px 16px !important;
-        page-break-inside: avoid;
-      }
-      .estimate-table th,
-      .estimate-table td {
-        border-color: #1f2937 !important;
-        padding-top: 4px !important;
-        padding-bottom: 4px !important;
-      }
-      .estimate-input {
-        border: none !important;
-        background: transparent !important;
-        padding: 0 !important;
-        box-shadow: none !important;
-      }
-      input::placeholder,
-      textarea::placeholder {
-        color: transparent !important;
-      }
+      @page { size: A4 portrait; margin: 10mm; }
+      html { font-size: 14px !important; }
+      body { background-color: #ffffff !important; margin: 0 !important; padding: 0 !important; }
+      .no-print { display: none !important; }
+      .print-container { max-width: 100% !important; width: 100% !important; margin: 0 !important; padding: 0 !important; }
+      .estimate-paper { border: 2px solid #111827 !important; box-shadow: none !important; padding: 12px 16px !important; }
+      .estimate-table th, .estimate-table td { border-color: #1f2937 !important; padding-top: 4px !important; padding-bottom: 4px !important; }
+      .estimate-input { border: none !important; background: transparent !important; padding: 0 !important; box-shadow: none !important; }
+      input::placeholder, textarea::placeholder { color: transparent !important; }
     }
   </style>
 </head>
 <body class="min-h-screen antialiased">
   <div id="app" class="min-h-screen flex flex-col">
+
+    <!-- ========================================================= -->
+    <!-- App 風格漸層頁首橫幅 + 浮動於右下方之 5 個 ICON 分頁按鈕 -->
+    <!-- ========================================================= -->
+    <header class="no-print relative overflow-hidden bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-800 text-white shadow-lg">
+      <!-- 裝飾光暈 -->
+      <div class="pointer-events-none absolute -top-20 -right-16 w-72 h-72 rounded-full bg-indigo-500/20 blur-3xl"></div>
+      <div class="pointer-events-none absolute -bottom-24 left-10 w-64 h-64 rounded-full bg-sky-400/15 blur-3xl"></div>
+
+      <div class="relative max-w-7xl mx-auto px-4 sm:px-6 pt-5 pb-16 sm:pb-8 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <!-- 左側品牌標題 -->
+        <div class="flex items-center gap-3.5">
+          <div class="w-12 h-12 rounded-2xl bg-white/15 backdrop-blur-md border border-white/20 flex items-center justify-center shadow-inner shrink-0">
+            <svg class="w-7 h-7 text-amber-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-xl sm:text-2xl font-bold tracking-tight">凱勝工程行｜估價單系統</h1>
+            <p class="text-xs sm:text-sm text-indigo-200/90 mt-0.5">材料成本・試算表・正式報價單・帳務紀錄</p>
+          </div>
+        </div>
+
+        <!-- 右側：字體放大縮小控制（長輩友善） -->
+        <div class="absolute top-4 right-4 sm:static flex items-center gap-1 bg-white/10 backdrop-blur-md border border-white/15 rounded-full p-1">
+          <button
+            @click="setFontScale('normal')"
+            :class="fontScale === 'normal' ? 'bg-white text-slate-900 shadow-sm' : 'text-indigo-100 hover:bg-white/10'"
+            class="px-2.5 py-1 rounded-full text-xs font-bold transition"
+            title="標準字體"
+          >A-</button>
+          <button
+            @click="setFontScale('large')"
+            :class="fontScale === 'large' ? 'bg-white text-slate-900 shadow-sm' : 'text-indigo-100 hover:bg-white/10'"
+            class="px-2.5 py-1 rounded-full text-xs font-bold transition"
+            title="大字體"
+          >A</button>
+          <button
+            @click="setFontScale('xlarge')"
+            :class="fontScale === 'xlarge' ? 'bg-white text-slate-900 shadow-sm' : 'text-indigo-100 hover:bg-white/10'"
+            class="px-2.5 py-1 rounded-full text-xs font-bold transition"
+            title="特大字體"
+          >A+</button>
+        </div>
+      </div>
+
+      <!-- 橫向浮動於頁首右下方的 5 個 ICON 分頁按鈕 -->
+      <nav class="absolute bottom-2.5 right-3 left-3 sm:left-auto sm:right-6 flex items-center justify-end gap-1.5 overflow-x-auto no-scrollbar">
+        <button
+          @click="activeTab = 'db'"
+          :class="activeTab === 'db' ? 'bg-white text-slate-900 shadow-md scale-[1.02]' : 'bg-white/15 text-white hover:bg-white/25 border border-white/20 backdrop-blur-md'"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition whitespace-nowrap shrink-0"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4" /></svg>
+          <span>成本庫</span>
+        </button>
+
+        <button
+          @click="activeTab = 'search'"
+          :class="activeTab === 'search' ? 'bg-white text-slate-900 shadow-md scale-[1.02]' : 'bg-white/15 text-white hover:bg-white/25 border border-white/20 backdrop-blur-md'"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition whitespace-nowrap shrink-0"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" /></svg>
+          <span>搜尋成本</span>
+        </button>
+
+        <button
+          @click="activeTab = 'worksheet'"
+          :class="activeTab === 'worksheet' ? 'bg-white text-slate-900 shadow-md scale-[1.02]' : 'bg-white/15 text-white hover:bg-white/25 border border-white/20 backdrop-blur-md'"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition whitespace-nowrap shrink-0"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" /></svg>
+          <span>試算表</span>
+        </button>
+
+        <button
+          @click="activeTab = 'quote'"
+          :class="activeTab === 'quote' ? 'bg-white text-slate-900 shadow-md scale-[1.02]' : 'bg-white/15 text-white hover:bg-white/25 border border-white/20 backdrop-blur-md'"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition whitespace-nowrap shrink-0"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+          <span>報價單</span>
+        </button>
+
+        <button
+          @click="activeTab = 'clients'"
+          :class="activeTab === 'clients' ? 'bg-white text-slate-900 shadow-md scale-[1.02]' : 'bg-white/15 text-white hover:bg-white/25 border border-white/20 backdrop-blur-md'"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition whitespace-nowrap shrink-0"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+          <span>帳務</span>
+        </button>
+      </nav>
+    </header>
+
     <!-- 全域提示訊息（取代 alert） -->
     <div
       v-if="toast.show"
-      class="no-print fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-2xl shadow-xl text-sm font-medium text-white transition-all flex items-center gap-2"
+      class="no-print fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium text-white transition-all flex items-center gap-2"
       :class="toast.type === 'error' ? 'bg-rose-600' : 'bg-slate-900'"
     >
       <span>{{ toast.message }}</span>
     </div>
 
-    <!-- 防呆二次確認彈窗（取代 confirm） -->
-    <div v-if="confirmDialog.show" class="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-sm p-4">
-      <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-100">
-        <h3 class="text-lg font-bold text-slate-900">{{ confirmDialog.title }}</h3>
-        <p class="text-sm text-slate-600 mt-2 leading-relaxed">{{ confirmDialog.message }}</p>
-        <div class="mt-6 flex items-center justify-end gap-2.5">
-          <button @click="closeConfirm" class="px-4 py-2 text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition">取消</button>
-          <button @click="runConfirmAction" class="px-4 py-2 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-sm transition">{{ confirmDialog.confirmText }}</button>
+    <!-- 防呆二次確認視窗（取代 confirm） -->
+    <div
+      v-if="confirmModal.show"
+      class="no-print fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4"
+    >
+      <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+        <h3 class="text-lg font-bold text-slate-900">{{ confirmModal.title }}</h3>
+        <p class="text-sm text-slate-600 leading-relaxed">{{ confirmModal.message }}</p>
+        <div class="flex items-center justify-end gap-2.5 pt-2">
+          <button
+            @click="confirmModal.show = false"
+            class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition"
+          >
+            取消
+          </button>
+          <button
+            @click="runConfirmAction"
+            class="px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 transition"
+          >
+            {{ confirmModal.confirmText || '確定執行' }}
+          </button>
         </div>
       </div>
     </div>
 
-    <!-- 頂部 App 風格橫幅頁首（列印時隱藏） -->
-    <header class="no-print bg-gradient-to-br from-slate-900 via-sky-900 to-indigo-900 text-white shadow-lg">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 pt-5 pb-4">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div class="flex items-center gap-3">
-            <div class="w-11 h-11 rounded-2xl bg-white/15 backdrop-blur-md border border-white/20 flex items-center justify-center text-xl font-bold shadow-inner">
-              凱
-            </div>
-            <div>
-              <h1 class="text-xl font-bold tracking-tight">凱勝工程行｜估價單系統</h1>
-              <p class="text-xs text-sky-100/80 mt-0.5">成本庫・搜尋成本・試算表・報價單・帳務（本機自動存檔）</p>
-            </div>
-          </div>
-
-          <!-- 長輩友善：字體放大縮小控制 -->
-          <div class="inline-flex items-center gap-1 bg-slate-950/35 backdrop-blur-md border border-white/15 p-1 rounded-xl self-start sm:self-auto">
-            <span class="text-[11px] text-sky-100/80 px-2">字體</span>
-            <button @click="setFontScale(100)" :class="fontScale === 100 ? 'bg-white text-slate-900' : 'text-sky-100 hover:bg-white/10'" class="px-2.5 py-1 text-xs font-bold rounded-lg transition">A</button>
-            <button @click="setFontScale(112.5)" :class="fontScale === 112.5 ? 'bg-white text-slate-900' : 'text-sky-100 hover:bg-white/10'" class="px-2.5 py-1 text-xs font-bold rounded-lg transition">A+</button>
-            <button @click="setFontScale(125)" :class="fontScale === 125 ? 'bg-white text-slate-900' : 'text-sky-100 hover:bg-white/10'" class="px-2.5 py-1 text-xs font-bold rounded-lg transition">A++</button>
-          </div>
-        </div>
-
-        <!-- 浮動於頁首右下方的 ICON 橫向分頁按鈕 -->
-        <div class="mt-4 flex justify-end">
-          <nav class="inline-flex items-center gap-1.5 bg-slate-950/35 backdrop-blur-md border border-white/15 p-1.5 rounded-2xl overflow-x-auto no-scrollbar max-w-full">
-            <button
-              @click="activeTab = 'db'"
-              :class="activeTab === 'db' ? 'bg-white text-slate-900 shadow-md' : 'text-sky-100 hover:bg-white/15'"
-              class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap"
-            >
-              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4" />
-              </svg>
-              <span>成本庫</span>
-              <span class="text-[11px] px-1.5 py-0.5 rounded-full" :class="activeTab === 'db' ? 'bg-slate-200 text-slate-800' : 'bg-white/20 text-white'">{{ costRecords.length }}</span>
-            </button>
-
-            <button
-              @click="activeTab = 'search'"
-              :class="activeTab === 'search' ? 'bg-white text-slate-900 shadow-md' : 'text-sky-100 hover:bg-white/15'"
-              class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap"
-            >
-              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
-              </svg>
-              <span>搜尋成本</span>
-              <span class="text-[11px] px-1.5 py-0.5 rounded-full" :class="activeTab === 'search' ? 'bg-sky-100 text-sky-700' : 'bg-white/20 text-white'">{{ latestCostItems.length }}</span>
-            </button>
-
-            <button
-              @click="activeTab = 'calc'"
-              :class="activeTab === 'calc' ? 'bg-white text-slate-900 shadow-md' : 'text-sky-100 hover:bg-white/15'"
-              class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap"
-            >
-              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
-              </svg>
-              <span>試算表</span>
-            </button>
-
-            <button
-              @click="activeTab = 'quote'"
-              :class="activeTab === 'quote' ? 'bg-white text-slate-900 shadow-md' : 'text-sky-100 hover:bg-white/15'"
-              class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap"
-            >
-              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-              </svg>
-              <span>報價單</span>
-            </button>
-
-            <button
-              @click="activeTab = 'clients'"
-              :class="activeTab === 'clients' ? 'bg-white text-slate-900 shadow-md' : 'text-sky-100 hover:bg-white/15'"
-              class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap"
-            >
-              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
-              </svg>
-              <span>帳務</span>
-              <span class="text-[11px] px-1.5 py-0.5 rounded-full" :class="activeTab === 'clients' ? 'bg-amber-100 text-amber-800' : 'bg-white/20 text-white'">{{ clientRecords.length }}</span>
-            </button>
-          </nav>
-        </div>
-      </div>
-    </header>
-
     <!-- 主內容區 -->
     <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 print-container">
 
-      <!-- 頁籤一：材料成本資料庫（保留歷史紀錄，品名規格同一欄） -->
+      <!-- ========================================================= -->
+      <!-- 頁籤一：材料成本資料庫（品名／規格合併同欄，保留歷史紀錄） -->
+      <!-- ========================================================= -->
       <section v-show="activeTab === 'db'" class="no-print space-y-5">
         <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
             <div>
               <h2 class="text-base font-bold text-slate-900">新增材料成本 / 更新價格</h2>
-              <p class="text-xs text-slate-500 mt-0.5">每次送出都會新增一筆紀錄（保留歷史價格），品名與規格合併為同一欄，系統會自動標記最新價。</p>
+              <p class="text-xs text-slate-500 mt-0.5">每次送出都會保留歷史價格，系統自動依「材料行＋品名/規格」標記最新價。</p>
             </div>
-            <button @click="resetForm" class="px-3 py-1.5 text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition">清空表單</button>
+            <button
+              @click="resetForm"
+              class="px-3 py-1.5 text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition"
+            >清空表單</button>
           </div>
 
           <form @submit.prevent="addCostRecord" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
             <div>
               <label class="block text-xs font-medium text-slate-600 mb-1">材料行 *</label>
-              <input v-model.trim="newRecord.supplier" type="text" list="supplier-options" required placeholder="例：大亞材料行" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-slate-900 outline-none" />
-              <datalist id="supplier-options"><option v-for="s in uniqueSuppliers" :key="s" :value="s"></option></datalist>
-            </div>
-            <div class="lg:col-span-2">
-              <label class="block text-xs font-medium text-slate-600 mb-1">品名 / 規格 *</label>
-              <input v-model.trim="newRecord.name" type="text" required placeholder="例：2.0mm 單心線 100M/捲" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-slate-900 outline-none" />
-            </div>
-            <div>
-              <label class="block text-xs font-medium text-slate-600 mb-1">單位</label>
-              <input v-model.trim="newRecord.unit" type="text" list="unit-options" placeholder="捲、支、只、式" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-slate-900 outline-none" />
-              <datalist id="unit-options">
-                <option value="捲"></option><option value="支"></option><option value="只"></option>
-                <option value="個"></option><option value="組"></option><option value="式"></option>
-                <option value="米"></option><option value="盒"></option>
+              <input
+                v-model.trim="newRecord.supplier"
+                type="text"
+                lang="zh-TW"
+                list="supplier-options"
+                required
+                placeholder="例：大亞材料行"
+                class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-slate-900 outline-none"
+              />
+              <datalist id="supplier-options">
+                <option v-for="s in uniqueSuppliers" :key="s" :value="s"></option>
               </datalist>
             </div>
+
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-medium text-slate-600 mb-1">品名 / 規格 *</label>
+              <input
+                v-model.trim="newRecord.nameSpec"
+                type="text"
+                lang="zh-TW"
+                required
+                placeholder="例：2.0mm 單心線 100M/捲"
+                class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-slate-900 outline-none"
+              />
+            </div>
+
             <div>
               <label class="block text-xs font-medium text-slate-600 mb-1">未稅單價 (元) *</label>
-              <input v-model.number="newRecord.unitPrice" type="number" step="0.01" min="0" required placeholder="0" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-slate-900 outline-none font-mono" />
+              <input
+                v-model.number="newRecord.unitPrice"
+                type="number"
+                step="0.01"
+                min="0"
+                required
+                placeholder="0"
+                class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-slate-900 outline-none font-mono"
+              />
             </div>
+
             <div>
               <label class="block text-xs font-medium text-slate-600 mb-1">更新價格日期 *</label>
-              <input v-model="newRecord.updatedDate" type="date" required class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-slate-900 outline-none font-mono" />
+              <input
+                v-model="newRecord.updatedDate"
+                type="date"
+                required
+                class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-slate-900 outline-none font-mono"
+              />
             </div>
-            <div class="sm:col-span-2 lg:col-span-5">
-              <label class="block text-xs font-medium text-slate-600 mb-1">備註（選填）</label>
-              <input v-model.trim="newRecord.note" type="text" placeholder="例如：含運費、調漲原因、最小訂購量等" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-slate-900 outline-none" />
-            </div>
+
             <div class="flex flex-col justify-end">
-              <button type="submit" class="w-full px-4 py-2 text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-xl shadow-sm transition">+ 新增紀錄</button>
+              <button
+                type="submit"
+                class="w-full px-4 py-2 text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg shadow-sm transition"
+              >+ 新增紀錄</button>
+            </div>
+
+            <div class="sm:col-span-2 lg:col-span-6">
+              <label class="block text-xs font-medium text-slate-600 mb-1">備註（選填）</label>
+              <input
+                v-model.trim="newRecord.note"
+                type="text"
+                lang="zh-TW"
+                placeholder="例如：單位、含運費、調漲原因等"
+                class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-slate-900 outline-none"
+              />
             </div>
           </form>
         </div>
 
+        <!-- 搜尋、篩選與 Excel 匯入匯出 -->
         <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
           <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div class="flex flex-wrap items-center gap-2.5 flex-1">
-              <div class="relative flex-1 min-w-[200px] max-w-sm">
-                <input
-                  v-model.trim="dbSearch"
-                  type="text"
-                  placeholder="搜尋材料行、品名/規格、備註..."
-                  class="w-full pl-9 pr-10 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-slate-900 outline-none"
-                />
-                <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
-                </svg>
+              <div class="relative flex-1 min-w-[200px] max-w-sm flex items-center gap-1.5">
+                <div class="relative flex-1">
+                  <input
+                    v-model.trim="dbSearch"
+                    type="text"
+                    lang="zh-TW"
+                    placeholder="搜尋材料行、品名/規格、備註..."
+                    class="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-slate-900 outline-none"
+                  />
+                  <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" /></svg>
+                </div>
                 <button
                   type="button"
-                  @click="toggleVoice('dbSearch', v => dbSearch = v)"
-                  :class="voiceTarget === 'dbSearch' ? 'voice-listening' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-200'"
-                  class="absolute right-1.5 top-1.5 w-7 h-7 rounded-lg flex items-center justify-center transition"
+                  @click="startVoiceInput('dbSearch')"
+                  :class="voiceTarget === 'dbSearch' ? 'mic-active' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+                  class="p-2 rounded-lg transition shrink-0"
                   title="語音輸入搜尋"
                 >
-                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z" />
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8" />
-                  </svg>
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" /></svg>
                 </button>
               </div>
-              <select v-model="dbSupplierFilter" class="px-3 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50 focus:bg-white outline-none">
+
+              <select
+                v-model="dbSupplierFilter"
+                class="px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white focus:ring-2 focus:ring-slate-900 outline-none"
+              >
                 <option value="">全部材料行</option>
                 <option v-for="s in uniqueSuppliers" :key="s" :value="s">{{ s }}</option>
               </select>
-              <label class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-100 text-sm font-medium text-slate-700 cursor-pointer select-none">
+
+              <label class="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-100 text-sm font-medium text-slate-700 cursor-pointer select-none">
                 <input v-model="dbOnlyLatest" type="checkbox" class="w-4 h-4 rounded accent-slate-900" />
                 <span>{{ dbOnlyLatest ? '僅顯示最新價' : '顯示全部歷史紀錄' }}</span>
               </label>
             </div>
+
             <div class="flex flex-wrap items-center gap-2">
-              <button @click="exportDbExcel" class="px-3.5 py-2 text-sm font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition">匯出 Excel</button>
-              <label class="px-3.5 py-2 text-sm font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl cursor-pointer transition">
+              <button @click="exportDbExcel" class="px-3.5 py-2 text-sm font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition">匯出 Excel</button>
+              <label class="px-3.5 py-2 text-sm font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg cursor-pointer transition">
                 匯入備份
                 <input type="file" accept=".xlsx,.xls,.json" class="hidden" @change="importDbFile" />
               </label>
-              <button @click="exportDbJson" class="px-3 py-2 text-sm font-medium text-slate-600 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition">JSON</button>
+              <button @click="exportDbJson" class="px-3 py-2 text-sm font-medium text-slate-600 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg transition">JSON</button>
             </div>
           </div>
 
@@ -332,82 +362,90 @@
                   <th class="px-3 py-2.5 whitespace-nowrap">狀態</th>
                   <th class="px-3 py-2.5 whitespace-nowrap">材料行</th>
                   <th class="px-3 py-2.5 whitespace-nowrap">品名 / 規格</th>
-                  <th class="px-3 py-2.5 whitespace-nowrap text-center">單位</th>
                   <th class="px-3 py-2.5 whitespace-nowrap text-right">未稅單價</th>
-                  <th class="px-3 py-2.5 whitespace-nowrap">更新日期</th>
+                  <th class="px-3 py-2.5 whitespace-nowrap">更新價格日期</th>
                   <th class="px-3 py-2.5">備註</th>
                   <th class="px-3 py-2.5 whitespace-nowrap text-right">操作</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100">
                 <tr v-if="filteredDbRecords.length === 0">
-                  <td colspan="8" class="px-4 py-10 text-center text-slate-400">找不到符合條件的材料成本紀錄</td>
+                  <td colspan="7" class="px-4 py-10 text-center text-slate-400">找不到符合條件的材料成本紀錄</td>
                 </tr>
-                <tr v-for="item in filteredDbRecords" :key="item.id" :class="item.isLatest ? 'bg-white hover:bg-slate-50' : 'bg-slate-50/70 text-slate-500'">
+                <tr
+                  v-for="item in filteredDbRecords"
+                  :key="item.id"
+                  :class="item.isLatest ? 'bg-white hover:bg-slate-50' : 'bg-slate-50/70 text-slate-500 hover:bg-slate-100/70'"
+                >
                   <td class="px-3 py-2.5 whitespace-nowrap">
                     <span v-if="item.isLatest" class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">最新價</span>
                     <span v-else class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-slate-200 text-slate-600">歷史價</span>
                   </td>
                   <td class="px-3 py-2.5 font-medium whitespace-nowrap">{{ item.supplier }}</td>
-                  <td class="px-3 py-2.5 whitespace-nowrap">{{ item.displayName }}</td>
-                  <td class="px-3 py-2.5 text-center whitespace-nowrap">{{ item.unit || '-' }}</td>
+                  <td class="px-3 py-2.5 whitespace-nowrap font-medium text-slate-900">{{ item.nameSpec }}</td>
                   <td class="px-3 py-2.5 text-right font-mono font-semibold whitespace-nowrap">${{ formatPrice(item.unitPrice) }}</td>
                   <td class="px-3 py-2.5 whitespace-nowrap font-mono text-xs">{{ item.updatedDate }}</td>
                   <td class="px-3 py-2.5 text-xs max-w-xs truncate" :title="item.note">{{ item.note || '-' }}</td>
                   <td class="px-3 py-2.5 whitespace-nowrap text-right space-x-1.5">
-                    <button @click="prefillUpdateForm(item)" class="px-2.5 py-1 text-xs font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition">更新價格</button>
-                    <button @click="deleteCostRecord(item.id)" class="px-2 py-1 text-xs font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg transition">刪除</button>
+                    <button @click="prefillUpdateForm(item)" class="px-2.5 py-1 text-xs font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-md transition">更新價格</button>
+                    <button @click="confirmDeleteCost(item)" class="px-2 py-1 text-xs font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-md transition">刪除</button>
                   </td>
                 </tr>
               </tbody>
             </table>
           </div>
+          <div class="text-xs text-slate-500 flex flex-wrap justify-between gap-2 pt-1">
+            <span>共顯示 {{ filteredDbRecords.length }} 筆（總資料庫 {{ costRecords.length }} 筆，其中最新價 {{ latestCostItems.length }} 筆）</span>
+          </div>
         </div>
       </section>
 
-      <!-- 頁籤二：搜尋成本（不計算利潤，可加入試算表或報價單） -->
+      <!-- ========================================================= -->
+      <!-- 頁籤二：搜尋成本（保留歷史價格與新價格，不計算利潤） -->
+      <!-- ========================================================= -->
       <section v-show="activeTab === 'search'" class="no-print space-y-5">
-        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <h2 class="text-base font-bold text-slate-900">搜尋成本（最新價與歷史價查詢）</h2>
-              <p class="text-xs text-slate-500 mt-0.5">查詢頁籤一的未稅成本價（保留歷史價格與最新價以利判斷，不計算利潤），可直接加入「試算表」或「報價單」。</p>
+              <h2 class="text-base font-bold text-slate-900">搜尋成本</h2>
+              <p class="text-xs text-slate-500 mt-0.5">保留最新價與歷史價以便判斷比價，可直接加入試算表或報價單。</p>
             </div>
-            <button @click="exportSearchExcel" class="px-3.5 py-2 text-sm font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition self-start lg:self-auto">匯出成本查詢 Excel</button>
+            <label class="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-100 text-sm font-medium text-slate-700 cursor-pointer select-none self-start sm:self-auto">
+              <input v-model="searchOnlyLatest" type="checkbox" class="w-4 h-4 rounded accent-slate-900" />
+              <span>{{ searchOnlyLatest ? '僅顯示最新價' : '顯示全部（含歷史價）' }}</span>
+            </label>
           </div>
 
-          <div class="flex flex-wrap items-center gap-2.5 mt-4 pt-4 border-t border-slate-100">
-            <div class="relative flex-1 min-w-[200px] max-w-sm">
-              <input
-                v-model.trim="searchQuery"
-                type="text"
-                placeholder="搜尋材料行、品名/規格、備註..."
-                class="w-full pl-9 pr-10 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-sky-600 outline-none"
-              />
-              <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
-              </svg>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <div class="relative flex-1 min-w-[220px] max-w-md flex items-center gap-1.5">
+              <div class="relative flex-1">
+                <input
+                  v-model.trim="searchQuery"
+                  type="text"
+                  lang="zh-TW"
+                  placeholder="輸入品名、規格或材料行快速搜尋..."
+                  class="w-full pl-9 pr-3 py-2.5 text-sm rounded-xl border border-slate-300 focus:ring-2 focus:ring-slate-900 outline-none"
+                />
+                <svg class="w-4 h-4 text-slate-400 absolute left-3 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" /></svg>
+              </div>
               <button
                 type="button"
-                @click="toggleVoice('searchQuery', v => searchQuery = v)"
-                :class="voiceTarget === 'searchQuery' ? 'voice-listening' : 'text-slate-500 hover:text-sky-700 hover:bg-sky-50'"
-                class="absolute right-1.5 top-1.5 w-7 h-7 rounded-lg flex items-center justify-center transition"
+                @click="startVoiceInput('searchQuery')"
+                :class="voiceTarget === 'searchQuery' ? 'mic-active' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+                class="p-2.5 rounded-xl transition shrink-0"
                 title="語音輸入搜尋"
               >
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z" />
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8" />
-                </svg>
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" /></svg>
               </button>
             </div>
-            <select v-model="searchSupplierFilter" class="px-3 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50 outline-none">
+
+            <select
+              v-model="searchSupplierFilter"
+              class="px-3 py-2.5 text-sm rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-slate-900 outline-none"
+            >
               <option value="">全部材料行</option>
               <option v-for="s in uniqueSuppliers" :key="s" :value="s">{{ s }}</option>
             </select>
-            <label class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-100 text-sm font-medium text-slate-700 cursor-pointer select-none">
-              <input v-model="searchOnlyLatest" type="checkbox" class="w-4 h-4 rounded accent-sky-700" />
-              <span>{{ searchOnlyLatest ? '僅顯示最新價' : '顯示全部歷史紀錄' }}</span>
-            </label>
           </div>
         </div>
 
@@ -419,31 +457,31 @@
                   <th class="px-3 py-2.5 whitespace-nowrap">狀態</th>
                   <th class="px-3 py-2.5 whitespace-nowrap">材料行</th>
                   <th class="px-3 py-2.5 whitespace-nowrap">品名 / 規格</th>
-                  <th class="px-3 py-2.5 whitespace-nowrap text-center">單位</th>
                   <th class="px-3 py-2.5 whitespace-nowrap">更新日期</th>
-                  <th class="px-3 py-2.5 whitespace-nowrap text-right">未稅成本</th>
-                  <th class="px-3 py-2.5">備註</th>
+                  <th class="px-3 py-2.5 whitespace-nowrap text-right">未稅成本單價</th>
                   <th class="px-3 py-2.5 whitespace-nowrap text-right">操作</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100">
                 <tr v-if="filteredSearchItems.length === 0">
-                  <td colspan="8" class="px-4 py-10 text-center text-slate-400">尚無符合條件的材料成本紀錄</td>
+                  <td colspan="6" class="px-4 py-10 text-center text-slate-400">找不到符合條件的材料成本</td>
                 </tr>
-                <tr v-for="item in filteredSearchItems" :key="item.id" :class="item.isLatest ? 'bg-white hover:bg-slate-50' : 'bg-slate-50/70 text-slate-500'">
+                <tr
+                  v-for="item in filteredSearchItems"
+                  :key="item.id"
+                  :class="item.isLatest ? 'bg-white hover:bg-slate-50' : 'bg-slate-50/70 text-slate-500 hover:bg-slate-100/70'"
+                >
                   <td class="px-3 py-2.5 whitespace-nowrap">
                     <span v-if="item.isLatest" class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">最新價</span>
                     <span v-else class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-slate-200 text-slate-600">歷史價</span>
                   </td>
                   <td class="px-3 py-2.5 font-medium whitespace-nowrap">{{ item.supplier }}</td>
-                  <td class="px-3 py-2.5 whitespace-nowrap">{{ item.displayName }}</td>
-                  <td class="px-3 py-2.5 text-center whitespace-nowrap">{{ item.unit || '-' }}</td>
+                  <td class="px-3 py-2.5 whitespace-nowrap font-medium text-slate-900">{{ item.nameSpec }}</td>
                   <td class="px-3 py-2.5 whitespace-nowrap font-mono text-xs">{{ item.updatedDate }}</td>
-                  <td class="px-3 py-2.5 text-right font-mono font-bold whitespace-nowrap" :class="item.isLatest ? 'text-slate-900' : 'text-slate-500'">${{ formatPrice(item.unitPrice) }}</td>
-                  <td class="px-3 py-2.5 text-xs max-w-xs truncate" :title="item.note">{{ item.note || '-' }}</td>
+                  <td class="px-3 py-2.5 text-right font-mono font-bold whitespace-nowrap">${{ formatPrice(item.unitPrice) }}</td>
                   <td class="px-3 py-2.5 text-right whitespace-nowrap space-x-1.5">
-                    <button @click="addItemToCalc(item)" class="px-3 py-1.5 text-xs font-semibold text-sky-700 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg transition">+ 加入試算表</button>
-                    <button @click="addItemToQuote(item)" class="px-3 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm transition">+ 加入報價單</button>
+                    <button @click="addItemToWorksheet(item)" class="px-2.5 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition">+ 加入試算表</button>
+                    <button @click="addItemToQuote(item)" class="px-2.5 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition">+ 加入報價單</button>
                   </td>
                 </tr>
               </tbody>
@@ -452,84 +490,39 @@
         </div>
       </section>
 
-      <!-- 頁籤三：試算表（形式與報價單雷同，未稅小計後乘利潤 % 再加人力成本） -->
-      <section v-show="activeTab === 'calc'" class="no-print space-y-4">
+      <!-- ========================================================= -->
+      <!-- 頁籤三：試算表 -->
+      <!-- ========================================================= -->
+      <section v-show="activeTab === 'worksheet'" class="no-print space-y-4">
         <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div class="flex flex-wrap items-center gap-3 flex-1">
-            <!-- 即時搜尋成本帶入試算表 -->
-            <div class="relative flex-1 min-w-[220px] max-w-md">
-              <input
-                v-model.trim="calcSearchQuery"
-                @focus="calcSearchFocused = true"
-                @blur="handleCalcSearchBlur"
-                type="text"
-                placeholder="搜尋品名/規格或材料行帶入試算表..."
-                class="w-full pl-9 pr-10 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-indigo-600"
-              />
-              <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
-              </svg>
-              <button
-                type="button"
-                @click="toggleVoice('calcSearch', v => { calcSearchQuery = v; calcSearchFocused = true; })"
-                :class="voiceTarget === 'calcSearch' ? 'voice-listening' : 'text-slate-500 hover:text-indigo-700 hover:bg-indigo-50'"
-                class="absolute right-1.5 top-1.5 w-7 h-7 rounded-lg flex items-center justify-center transition"
-                title="語音搜尋材料"
-              >
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z" />
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8" />
-                </svg>
-              </button>
-              <div
-                v-if="calcSearchFocused && calcSearchQuery"
-                class="absolute left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-xl max-h-64 overflow-y-auto z-40 divide-y divide-slate-100"
-              >
-                <div v-if="calcSearchResults.length === 0" class="px-3 py-3 text-xs text-slate-400 text-center">找不到符合「{{ calcSearchQuery }}」的最新材料</div>
-                <button
-                  v-for="item in calcSearchResults"
-                  :key="item.groupKey"
-                  type="button"
-                  @mousedown.prevent="selectSearchItemForCalc(item)"
-                  class="w-full text-left px-3 py-2.5 hover:bg-indigo-50 transition flex items-center justify-between gap-2"
-                >
-                  <div class="min-w-0">
-                    <div class="text-sm font-semibold text-slate-900 truncate">{{ item.displayName }}</div>
-                    <div class="text-xs text-slate-500 truncate">{{ item.supplier }}</div>
-                  </div>
-                  <div class="text-right shrink-0">
-                    <div class="text-sm font-mono font-bold text-slate-900">${{ formatPrice(item.unitPrice) }}</div>
-                    <div class="text-[10px] text-slate-400">未稅成本</div>
-                  </div>
-                </button>
-              </div>
-            </div>
-            <button @click="addBlankCalcRow" class="px-3 py-2 text-sm font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition">+ 空白列</button>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <h2 class="text-base font-bold text-slate-900">試算表</h2>
+            <button @click="confirmNewWorksheet" class="px-3 py-2 text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition">+ 新增空白試算表</button>
+            <button @click="addBlankWorksheetRow" class="px-3 py-2 text-sm font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg transition">+ 新增一列</button>
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
-            <button @click="createNewCalcSheet" class="px-3.5 py-2 text-sm font-semibold text-sky-700 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl transition">+ 新增空白試算表</button>
-            <button @click="sendCalcToQuote" class="px-3.5 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm transition">帶入報價單</button>
-            <button @click="clearCalcRows" class="px-3 py-2 text-sm font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl transition">清空明細</button>
-            <button @click="exportCalcExcel" class="px-3.5 py-2 text-sm font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition">匯出 Excel</button>
+            <button @click="sendWorksheetToQuote" class="px-3.5 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm transition">一鍵帶入報價單</button>
+            <button @click="exportWorksheetExcel" class="px-3.5 py-2 text-sm font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition">匯出 Excel</button>
           </div>
         </div>
 
-        <!-- 試算表本體（形式與報價單雷同） -->
-        <div class="estimate-paper max-w-[820px] mx-auto p-6 sm:p-8 shadow-sm rounded-sm">
-          <div class="text-center mb-4">
-            <div class="text-lg font-bold tracking-[0.2em] text-[#2e1f4d]">凱勝工程行</div>
-            <h2 class="text-2xl font-bold tracking-[0.4em] text-[#2e1f4d] border-b-2 border-[#2e1f4d] inline-block pb-1 pl-2">試算表</h2>
-          </div>
-
-          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-3 text-sm">
+        <div class="estimate-paper max-w-[900px] mx-auto p-5 sm:p-8 shadow-sm rounded-sm">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-4">
             <div class="flex items-center gap-2 flex-1">
-              <span class="font-bold text-[#2e1f4d] whitespace-nowrap">案場名稱：</span>
-              <input v-model="calcSheet.siteName" type="text" placeholder="輸入試算案場名稱" class="estimate-input flex-1 max-w-md border-b border-[#2e1f4d] pb-0.5 text-base font-semibold outline-none bg-transparent" />
+              <span class="font-bold text-[#2e1f4d] whitespace-nowrap text-sm">案場名稱：</span>
+              <input
+                v-model="worksheet.title"
+                type="text"
+                lang="zh-TW"
+                inputmode="text"
+                placeholder="輸入案場或工程名稱"
+                class="flex-1 max-w-md border-b border-[#2e1f4d] pb-0.5 text-base font-semibold outline-none bg-transparent"
+              />
             </div>
-            <div class="flex items-center gap-1.5 whitespace-nowrap">
+            <div class="flex items-center gap-1.5 text-sm">
               <span class="text-[#2e1f4d] font-medium">日期：</span>
-              <input v-model="calcSheet.date" type="date" class="estimate-input border-b border-[#2e1f4d] pb-0.5 font-mono text-sm outline-none bg-transparent" />
+              <input v-model="worksheet.date" type="date" class="border-b border-[#2e1f4d] pb-0.5 font-mono text-sm outline-none bg-transparent" />
             </div>
           </div>
 
@@ -538,142 +531,149 @@
               <thead>
                 <tr class="estimate-header-row text-center">
                   <th class="w-10 py-1.5 text-xs">項次</th>
-                  <th class="py-1.5 min-w-[200px]"><div class="font-bold">品名 / 規格</div><div class="text-[10px] font-normal">輸入可自動帶入成本</div></th>
-                  <th class="w-16 py-1.5"><div class="font-bold">數量</div></th>
-                  <th class="w-28 py-1.5"><div class="font-bold">成本單價</div></th>
-                  <th class="w-28 py-1.5"><div class="font-bold">成本金額</div></th>
-                  <th class="w-28 py-1.5"><div class="font-bold">備註</div></th>
+                  <th class="py-1.5 min-w-[220px]">品名 / 規格</th>
+                  <th class="w-20 py-1.5">數量</th>
+                  <th class="w-28 py-1.5">成本單價</th>
+                  <th class="w-28 py-1.5">成本小計</th>
+                  <th class="w-28 py-1.5">備註</th>
                   <th class="w-8 py-1.5 text-xs">刪</th>
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="(row, idx) in calcSheet.rows" :key="row.id" class="h-8">
+                <tr v-for="(row, idx) in worksheet.rows" :key="row.id" class="h-9">
                   <td class="text-center text-xs font-mono text-slate-600">{{ idx + 1 }}</td>
                   <td class="px-1.5">
                     <input
-                      v-model="row.name"
-                      list="latest-material-names"
-                      @change="onCalcRowNameChange(row)"
+                      v-model="row.nameSpec"
+                      @change="autoFillWorksheetCost(row)"
+                      list="cost-namespec-list"
                       type="text"
                       lang="zh-TW"
                       inputmode="text"
                       autocomplete="off"
                       placeholder="輸入或選擇品名"
-                      class="estimate-input w-full outline-none bg-transparent text-sm"
+                      class="w-full outline-none bg-transparent text-sm"
                     />
                   </td>
-                  <td class="px-1"><input v-model.number="row.qty" type="number" step="any" min="0" class="estimate-input w-full outline-none bg-transparent text-sm text-right font-mono" /></td>
-                  <td class="px-1.5"><input v-model.number="row.unitCost" type="number" step="0.01" min="0" class="estimate-input w-full outline-none bg-transparent text-sm text-right font-mono" /></td>
-                  <td class="px-2 text-right font-mono text-sm"><span v-if="calcRowAmount(row) > 0">{{ formatPrice(calcRowAmount(row)) }}</span></td>
-                  <td class="px-1.5"><input v-model="row.remark" type="text" lang="zh-TW" inputmode="text" autocomplete="off" class="estimate-input w-full outline-none bg-transparent text-xs" /></td>
-                  <td class="text-center"><button @click="removeCalcRow(idx)" class="text-rose-400 hover:text-rose-600 text-xs font-bold px-1">×</button></td>
+                  <td class="px-1">
+                    <input v-model.number="row.qty" type="number" step="any" min="0" class="w-full outline-none bg-transparent text-sm text-right font-mono" />
+                  </td>
+                  <td class="px-1.5">
+                    <input v-model.number="row.costUnitPrice" type="number" step="0.01" min="0" class="w-full outline-none bg-transparent text-sm text-right font-mono" />
+                  </td>
+                  <td class="px-2 text-right font-mono text-sm">
+                    <span v-if="worksheetRowCost(row) > 0">{{ formatPrice(worksheetRowCost(row)) }}</span>
+                  </td>
+                  <td class="px-1.5">
+                    <input v-model="row.remark" type="text" lang="zh-TW" inputmode="text" class="w-full outline-none bg-transparent text-xs" />
+                  </td>
+                  <td class="text-center">
+                    <button @click="removeWorksheetRow(idx)" class="text-rose-400 hover:text-rose-600 font-bold px-1">×</button>
+                  </td>
                 </tr>
               </tbody>
               <tfoot>
                 <tr>
-                  <td colspan="4" class="px-3 py-1.5 text-right font-semibold text-slate-700">未稅材料成本小計</td>
-                  <td class="px-2 py-1.5 text-right font-mono font-bold text-sm">${{ formatPrice(calcSubtotal) }}</td>
-                  <td colspan="2" class="px-2 py-1.5 text-xs text-slate-500">未稅成本</td>
+                  <td colspan="4" class="px-3 py-1.5 text-right font-semibold text-slate-700">材料成本未稅小計</td>
+                  <td class="px-2 py-1.5 text-right font-mono font-bold">{{ formatPrice(worksheetCostSubtotal) }}</td>
+                  <td colspan="2" class="px-2 py-1.5 text-xs text-slate-500">未稅</td>
                 </tr>
                 <tr>
                   <td colspan="4" class="px-3 py-1.5 text-right font-semibold text-slate-700">
-                    <div class="inline-flex items-center gap-1.5">
-                      <span>利潤率（可手動輸入）</span>
-                      <input v-model.number="calcSheet.profitPercent" type="number" step="0.1" class="w-16 px-1.5 py-0.5 text-right font-mono border border-slate-300 rounded bg-indigo-50 text-indigo-900 font-bold outline-none" />
-                      <span>%</span>
-                    </div>
+                    利潤加成（
+                    <input v-model.number="worksheet.marginPercent" type="number" step="1" class="w-14 text-center border-b border-slate-400 font-mono outline-none bg-transparent" />
+                    %）
                   </td>
-                  <td class="px-2 py-1.5 text-right font-mono font-semibold text-emerald-700">+${{ formatPrice(calcProfitAmount) }}</td>
-                  <td colspan="2" class="px-2 py-1.5 text-xs text-slate-500">成本 × {{ calcSheet.profitPercent || 0 }}%</td>
+                  <td class="px-2 py-1.5 text-right font-mono font-semibold text-emerald-700">+{{ formatPrice(worksheetProfitAmount) }}</td>
+                  <td colspan="2" class="px-2 py-1.5 text-xs text-slate-500">預設 30%</td>
                 </tr>
                 <tr>
-                  <td colspan="4" class="px-3 py-1.5 text-right font-semibold text-slate-700">人力成本（可手動輸入）</td>
-                  <td class="px-1.5 py-1">
-                    <input v-model.number="calcSheet.laborCost" type="number" step="1" min="0" placeholder="0" class="w-full px-2 py-0.5 text-right font-mono font-semibold border border-slate-300 rounded bg-amber-50 text-slate-900 outline-none" />
+                  <td colspan="4" class="px-3 py-1.5 text-right font-semibold text-slate-700">人力成本</td>
+                  <td class="px-2 py-1">
+                    <input v-model.number="worksheet.laborCost" type="number" min="0" step="1" placeholder="0" class="w-full text-right border-b border-slate-400 font-mono outline-none bg-transparent" />
                   </td>
-                  <td colspan="2" class="px-2 py-1.5 text-xs text-slate-500">工資／點工</td>
+                  <td colspan="2" class="px-2 py-1.5 text-xs text-slate-500">工資</td>
                 </tr>
-                <tr>
-                  <td colspan="4" class="px-3 py-2 text-right font-bold text-[#2e1f4d] border-t-2 border-[#2e1f4d]">預估總額（未稅）</td>
-                  <td class="px-2 py-2 text-right font-mono font-bold text-base text-[#2e1f4d] border-t-2 border-[#2e1f4d]">${{ formatPrice(calcGrandTotal) }}</td>
-                  <td colspan="2" class="px-2 py-2 text-xs text-slate-500 border-t-2 border-[#2e1f4d]">成本 + 利潤 + 人力</td>
+                <tr class="bg-slate-50">
+                  <td colspan="4" class="px-3 py-2 text-right font-bold text-[#2e1f4d]">預估總額（未稅）</td>
+                  <td class="px-2 py-2 text-right font-mono font-bold text-lg text-[#2e1f4d]">${{ formatNumber(worksheetGrandTotal) }}</td>
+                  <td colspan="2" class="px-2 py-2 text-xs font-semibold text-[#2e1f4d]">成本+利潤+人力</td>
                 </tr>
               </tfoot>
             </table>
           </div>
-          <datalist id="latest-material-names">
-            <option v-for="item in latestCostItems" :key="item.groupKey" :value="item.displayName"></option>
+
+          <datalist id="cost-namespec-list">
+            <option v-for="item in latestCostItems" :key="item.groupKey" :value="item.nameSpec"></option>
           </datalist>
         </div>
       </section>
 
-      <!-- 頁籤四：正式報價單（省墨水白底傳統三聯式格式） -->
+      <!-- ========================================================= -->
+      <!-- 頁籤四：正式報價單（省墨水白底・凱勝工程行・經手人） -->
+      <!-- ========================================================= -->
       <section v-show="activeTab === 'quote'" class="space-y-4">
         <div class="no-print bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div class="flex flex-wrap items-center gap-3 flex-1">
-            <label class="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer select-none">
+          <div class="flex flex-wrap items-center gap-2.5 flex-1">
+            <button @click="confirmNewQuote" class="px-3 py-2 text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition">+ 新增報價單</button>
+
+            <label class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 cursor-pointer select-none">
               <input v-model="quote.includeTax" type="checkbox" class="w-4 h-4 rounded accent-slate-900" />
-              <span class="text-sm font-semibold text-slate-800">含稅（加收 5% 營業稅）</span>
+              <span class="text-sm font-semibold text-slate-800">含稅 (5%)</span>
             </label>
 
-            <!-- 即時關鍵字搜尋帶入材料 -->
-            <div class="relative flex-1 min-w-[220px] max-w-md">
-              <input
-                v-model.trim="quoteSearchQuery"
-                @focus="quoteSearchFocused = true"
-                @blur="handleQuoteSearchBlur"
-                type="text"
-                placeholder="搜尋品名/規格或材料行帶入報價單..."
-                class="w-full pl-9 pr-10 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-sky-600"
-              />
-              <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
-              </svg>
+            <div class="relative flex-1 min-w-[220px] max-w-sm flex items-center gap-1.5">
+              <div class="relative flex-1">
+                <input
+                  v-model.trim="quoteSearchQuery"
+                  @focus="quoteSearchFocused = true"
+                  @blur="handleQuoteSearchBlur"
+                  type="text"
+                  lang="zh-TW"
+                  inputmode="text"
+                  placeholder="搜尋品名/規格帶入..."
+                  class="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-300 bg-white outline-none focus:ring-2 focus:ring-slate-900"
+                />
+                <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" /></svg>
+                <div
+                  v-if="quoteSearchFocused && quoteSearchQuery"
+                  class="absolute left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-60 overflow-y-auto z-40 divide-y divide-slate-100"
+                >
+                  <div v-if="quoteSearchResults.length === 0" class="px-3 py-3 text-xs text-slate-400 text-center">找不到符合的材料</div>
+                  <button
+                    v-for="item in quoteSearchResults"
+                    :key="item.groupKey"
+                    type="button"
+                    @mousedown.prevent="selectSearchItemForQuote(item)"
+                    class="w-full text-left px-3 py-2 hover:bg-indigo-50 transition flex items-center justify-between gap-2"
+                  >
+                    <div class="min-w-0">
+                      <div class="text-sm font-semibold text-slate-900 truncate">{{ item.nameSpec }}</div>
+                      <div class="text-xs text-slate-500 truncate">{{ item.supplier }}｜{{ item.updatedDate }}</div>
+                    </div>
+                    <div class="text-sm font-mono font-bold text-indigo-700 shrink-0">${{ formatPrice(item.unitPrice) }}</div>
+                  </button>
+                </div>
+              </div>
               <button
                 type="button"
-                @click="toggleVoice('quoteSearch', v => { quoteSearchQuery = v; quoteSearchFocused = true; })"
-                :class="voiceTarget === 'quoteSearch' ? 'voice-listening' : 'text-slate-500 hover:text-sky-700 hover:bg-sky-50'"
-                class="absolute right-1.5 top-1.5 w-7 h-7 rounded-lg flex items-center justify-center transition"
-                title="語音搜尋材料"
+                @click="startVoiceInput('quoteSearchQuery')"
+                :class="voiceTarget === 'quoteSearchQuery' ? 'mic-active' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+                class="p-2 rounded-lg transition shrink-0"
+                title="語音輸入搜尋材料"
               >
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z" />
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8" />
-                </svg>
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" /></svg>
               </button>
-              <div
-                v-if="quoteSearchFocused && quoteSearchQuery"
-                class="absolute left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-xl max-h-64 overflow-y-auto z-40 divide-y divide-slate-100"
-              >
-                <div v-if="quoteSearchResults.length === 0" class="px-3 py-3 text-xs text-slate-400 text-center">找不到符合「{{ quoteSearchQuery }}」的最新材料</div>
-                <button
-                  v-for="item in quoteSearchResults"
-                  :key="item.groupKey"
-                  type="button"
-                  @mousedown.prevent="selectSearchItemForQuote(item)"
-                  class="w-full text-left px-3 py-2.5 hover:bg-sky-50 transition flex items-center justify-between gap-2"
-                >
-                  <div class="min-w-0">
-                    <div class="text-sm font-semibold text-slate-900 truncate">{{ item.displayName }}</div>
-                    <div class="text-xs text-slate-500 truncate">{{ item.supplier }}</div>
-                  </div>
-                  <div class="text-right shrink-0">
-                    <div class="text-sm font-mono font-bold text-indigo-700">${{ formatPrice(item.unitPrice) }}</div>
-                    <div class="text-[10px] text-slate-400">最新成本價</div>
-                  </div>
-                </button>
-              </div>
             </div>
 
-            <button @click="addBlankQuoteRow" class="px-3 py-2 text-sm font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition">+ 空白列</button>
+            <button @click="addBlankQuoteRow" class="px-3 py-2 text-sm font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg transition">+ 空白列</button>
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
-            <button @click="createNewQuote" class="px-3.5 py-2 text-sm font-semibold text-sky-700 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl transition">+ 新增報價單</button>
-            <button @click="saveQuoteToClients" class="px-3.5 py-2 text-sm font-medium text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-xl transition">出單建檔</button>
-            <button @click="clearQuoteRows" class="px-3 py-2 text-sm font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl transition">清空明細</button>
-            <button @click="exportQuoteExcel" class="px-3.5 py-2 text-sm font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition">Excel</button>
-            <button @click="printQuote" class="px-4 py-2 text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-xl shadow-sm transition">列印 / PDF</button>
+            <button @click="saveQuoteToClients" class="px-3.5 py-2 text-sm font-medium text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg transition">存入帳務</button>
+            <button @click="confirmClearQuote" class="px-3 py-2 text-sm font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg transition">清空明細</button>
+            <button @click="exportQuoteExcel" class="px-3.5 py-2 text-sm font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition">匯出 Excel</button>
+            <button @click="printQuote" class="px-4 py-2 text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg shadow-sm transition">列印 / PDF</button>
           </div>
         </div>
 
@@ -682,32 +682,36 @@
           <div class="flex items-start justify-between mb-3">
             <div class="w-40 hidden sm:block"></div>
             <div class="text-center flex-1">
-              <div class="text-lg font-bold tracking-[0.2em] text-[#2e1f4d] mb-0.5">凱勝工程行</div>
+              <div class="text-lg sm:text-xl font-bold tracking-[0.25em] text-[#2e1f4d] mb-0.5">凱勝工程行</div>
               <h2 class="text-3xl font-bold tracking-[0.5em] text-[#2e1f4d] border-b-2 border-[#2e1f4d] inline-block pb-1 pl-3">估價單</h2>
               <div class="text-sm font-bold tracking-[0.25em] text-[#2e1f4d] mt-1">ESTIMATE</div>
             </div>
             <div class="w-44 text-right text-sm">
               <div class="inline-flex items-center gap-1 border-b border-[#2e1f4d] pb-0.5">
                 <span class="font-bold text-[#2e1f4d]">No.</span>
-                <input v-model="quote.no" type="text" class="estimate-input w-28 text-right font-mono text-sm outline-none bg-transparent" placeholder="自動流水號" />
+                <input v-model="quote.no" type="text" class="estimate-input w-28 text-right font-mono text-sm outline-none bg-transparent" placeholder="編號" />
               </div>
             </div>
           </div>
 
           <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-3 text-sm">
             <div class="flex items-center gap-2 flex-1">
-              <input v-model="quote.clientName" type="text" lang="zh-TW" inputmode="text" autocomplete="off" placeholder="輸入案場名稱 / 客戶名稱" class="estimate-input flex-1 max-w-md border-b border-[#2e1f4d] pb-0.5 text-base font-semibold outline-none bg-transparent" />
+              <input
+                v-model="quote.clientName"
+                type="text"
+                lang="zh-TW"
+                inputmode="text"
+                placeholder="輸入案場名稱 / 客戶名稱"
+                class="estimate-input flex-1 max-w-md border-b border-[#2e1f4d] pb-0.5 text-base font-semibold outline-none bg-transparent"
+              />
               <button
                 type="button"
-                @click="toggleVoice('quoteClient', v => quote.clientName = v)"
-                :class="voiceTarget === 'quoteClient' ? 'voice-listening' : 'text-slate-400 hover:text-slate-800 hover:bg-slate-100'"
-                class="no-print w-7 h-7 rounded-lg flex items-center justify-center transition shrink-0"
+                @click="startVoiceInput('quoteClient')"
+                :class="voiceTarget === 'quoteClient' ? 'mic-active' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+                class="no-print p-1.5 rounded-lg transition shrink-0"
                 title="語音輸入案場名稱"
               >
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z" />
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8" />
-                </svg>
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" /></svg>
               </button>
               <span class="font-bold text-[#2e1f4d] whitespace-nowrap">台照</span>
             </div>
@@ -722,25 +726,57 @@
               <thead>
                 <tr class="estimate-header-row text-center">
                   <th class="w-10 py-1.5 text-xs">項次</th>
-                  <th class="py-1.5 min-w-[180px]"><div class="tracking-[0.4em] font-bold">品名</div><div class="text-[10px] font-normal tracking-wider">DESCRIPTION</div></th>
-                  <th class="w-28 py-1.5"><div class="font-bold">規格</div><div class="text-[10px] font-normal">STANDARD</div></th>
-                  <th class="w-16 py-1.5"><div class="font-bold">數量</div><div class="text-[10px] font-normal">QUANTITY</div></th>
-                  <th class="w-24 py-1.5"><div class="font-bold">單價</div><div class="text-[10px] font-normal">UN</div></th>
-                  <th class="w-28 py-1.5"><div class="font-bold">金額</div><div class="text-[10px] font-normal">AMOUNT</div></th>
-                  <th class="w-28 py-1.5"><div class="font-bold">備註</div><div class="text-[10px] font-normal">REMARK</div></th>
+                  <th class="py-1.5 min-w-[180px]">
+                    <div class="tracking-[0.4em] font-bold">品名</div>
+                    <div class="text-[10px] font-normal tracking-wider">DESCRIPTION</div>
+                  </th>
+                  <th class="w-28 py-1.5">
+                    <div class="font-bold">規格</div>
+                    <div class="text-[10px] font-normal">STANDARD</div>
+                  </th>
+                  <th class="w-16 py-1.5">
+                    <div class="font-bold">數量</div>
+                    <div class="text-[10px] font-normal">QUANTITY</div>
+                  </th>
+                  <th class="w-24 py-1.5">
+                    <div class="font-bold">單價</div>
+                    <div class="text-[10px] font-normal">UN</div>
+                  </th>
+                  <th class="w-28 py-1.5">
+                    <div class="font-bold">金額</div>
+                    <div class="text-[10px] font-normal">AMOUNT</div>
+                  </th>
+                  <th class="w-28 py-1.5">
+                    <div class="font-bold">備註</div>
+                    <div class="text-[10px] font-normal">REMARK</div>
+                  </th>
                   <th class="no-print w-8 py-1.5 text-xs">刪</th>
                 </tr>
               </thead>
               <tbody>
                 <tr v-for="(row, idx) in quote.rows" :key="row.id" class="h-8">
                   <td class="text-center text-xs font-mono text-slate-600">{{ idx + 1 }}</td>
-                  <td class="px-1.5"><input v-model="row.name" type="text" lang="zh-TW" inputmode="text" autocomplete="off" class="estimate-input w-full outline-none bg-transparent text-sm" /></td>
-                  <td class="px-1.5"><input v-model="row.spec" type="text" lang="zh-TW" inputmode="text" autocomplete="off" class="estimate-input w-full outline-none bg-transparent text-sm text-center" /></td>
-                  <td class="px-1"><input v-model.number="row.qty" type="number" step="any" min="0" class="estimate-input w-full outline-none bg-transparent text-sm text-right font-mono" /></td>
-                  <td class="px-1.5"><input v-model.number="row.unitPrice" type="number" step="any" min="0" class="estimate-input w-full outline-none bg-transparent text-sm text-right font-mono" /></td>
-                  <td class="px-2 text-right font-mono text-sm"><span v-if="rowAmount(row) > 0">{{ formatNumber(rowAmount(row)) }}</span></td>
-                  <td class="px-1.5"><input v-model="row.remark" type="text" lang="zh-TW" inputmode="text" autocomplete="off" class="estimate-input w-full outline-none bg-transparent text-xs" /></td>
-                  <td class="no-print text-center"><button @click="removeQuoteRow(idx)" class="text-rose-400 hover:text-rose-600 text-xs font-bold px-1">×</button></td>
+                  <td class="px-1.5">
+                    <input v-model="row.name" type="text" lang="zh-TW" inputmode="text" autocomplete="off" class="estimate-input w-full outline-none bg-transparent text-sm" />
+                  </td>
+                  <td class="px-1.5">
+                    <input v-model="row.spec" type="text" lang="zh-TW" inputmode="text" autocomplete="off" class="estimate-input w-full outline-none bg-transparent text-sm text-center" />
+                  </td>
+                  <td class="px-1">
+                    <input v-model.number="row.qty" type="number" step="any" min="0" class="estimate-input w-full outline-none bg-transparent text-sm text-right font-mono" />
+                  </td>
+                  <td class="px-1.5">
+                    <input v-model.number="row.unitPrice" type="number" step="any" min="0" class="estimate-input w-full outline-none bg-transparent text-sm text-right font-mono" />
+                  </td>
+                  <td class="px-2 text-right font-mono text-sm">
+                    <span v-if="rowAmount(row) > 0">{{ formatNumber(rowAmount(row)) }}</span>
+                  </td>
+                  <td class="px-1.5">
+                    <input v-model="row.remark" type="text" lang="zh-TW" inputmode="text" autocomplete="off" class="estimate-input w-full outline-none bg-transparent text-xs" />
+                  </td>
+                  <td class="no-print text-center">
+                    <button @click="removeQuoteRow(idx)" class="text-rose-400 hover:text-rose-600 text-xs font-bold px-1">×</button>
+                  </td>
                 </tr>
               </tbody>
               <tfoot>
@@ -770,12 +806,15 @@
                     <td class="no-print"></td>
                   </tr>
                 </template>
+                <!-- 中文大寫金額欄：總額新台幣靠左，佰拾萬仟佰拾元整靠右 -->
                 <tr>
                   <td colspan="7" class="px-3 py-2 border-t-2 border-[#2e1f4d]">
-                    <div class="flex flex-wrap items-center justify-end gap-2">
-                      <span class="font-bold tracking-widest text-[#2e1f4d]">新台幣</span>
-                      <span class="text-right font-bold tracking-[0.25em] text-base sm:text-lg text-slate-900">{{ numberToChinese(quoteGrandTotal) }}</span>
-                      <span class="text-xs font-semibold text-[#2e1f4d]">（{{ quote.includeTax ? '含稅' : '未稅' }}）</span>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <span class="font-bold tracking-widest text-[#2e1f4d]">總額新台幣</span>
+                      <div class="flex flex-wrap items-center justify-end gap-1.5 text-sm sm:text-base font-bold text-slate-900">
+                        <span class="tracking-[0.2em]">{{ numberToChineseSlots(quoteGrandTotal) }}</span>
+                        <span class="text-xs font-semibold text-[#2e1f4d]">（{{ quote.includeTax ? '含稅' : '未稅' }}）</span>
+                      </div>
                     </div>
                   </td>
                   <td class="no-print"></td>
@@ -800,16 +839,16 @@
               </div>
             </div>
             <div class="w-56 text-left">
-              <div class="font-bold text-sm tracking-widest">簽章</div>
-              <div class="text-[10px] tracking-wider mb-1">SIGNATURE</div>
-              <div class="text-xs font-bold tracking-wider text-[#2e1f4d] mb-5">凱勝工程行</div>
+              <div class="font-bold text-sm tracking-widest mb-8">經手人</div>
               <div class="border-b border-[#2e1f4d] w-full"></div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- 頁籤五：案場／客戶帳務 -->
+      <!-- ========================================================= -->
+      <!-- 頁籤五：案場／客戶建檔與帳務紀錄 -->
+      <!-- ========================================================= -->
       <section v-show="activeTab === 'clients'" class="no-print space-y-5">
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
@@ -832,64 +871,100 @@
 
         <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
-            <h2 class="text-base font-bold text-slate-900">{{ editingClientId ? '編輯案場／客戶帳務紀錄' : '新增案場／客戶建檔' }}</h2>
+            <div>
+              <h2 class="text-base font-bold text-slate-900">{{ editingClientId ? '編輯案場／客戶帳務紀錄' : '新增案場／客戶建檔' }}</h2>
+              <p class="text-xs text-slate-500 mt-0.5">記錄案場資訊、出單與收款日期，系統自動計算未收餘額。</p>
+            </div>
             <button v-if="editingClientId" @click="resetClientForm" class="px-3 py-1.5 text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition">取消編輯</button>
           </div>
+
           <form @submit.prevent="saveClientRecord" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <div><label class="block text-xs font-medium text-slate-600 mb-1">案場名稱 *</label><input v-model.trim="clientForm.siteName" type="text" required placeholder="例：中正路王宅水電更新" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50 focus:bg-white outline-none" /></div>
-            <div><label class="block text-xs font-medium text-slate-600 mb-1">客戶名稱</label><input v-model.trim="clientForm.clientName" type="text" placeholder="例：王先生" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50 focus:bg-white outline-none" /></div>
-            <div><label class="block text-xs font-medium text-slate-600 mb-1">聯絡電話</label><input v-model.trim="clientForm.phone" type="text" placeholder="0912-345-678" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50 focus:bg-white outline-none font-mono" /></div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">案場名稱 *</label>
+              <input v-model.trim="clientForm.siteName" type="text" lang="zh-TW" required placeholder="例：中正路王宅水電更新" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-slate-900 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">客戶名稱</label>
+              <input v-model.trim="clientForm.clientName" type="text" lang="zh-TW" placeholder="例：王先生" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-slate-900 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">聯絡電話</label>
+              <input v-model.trim="clientForm.phone" type="text" placeholder="例：0912-345-678" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-slate-900 outline-none" />
+            </div>
             <div>
               <label class="block text-xs font-medium text-slate-600 mb-1">狀態</label>
-              <select v-model="clientForm.status" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50 outline-none">
-                <option value="估價中">估價中</option><option value="已出單">已出單</option>
-                <option value="已付訂金">已付訂金</option><option value="已結清">已結清</option><option value="作廢">作廢</option>
+              <select v-model="clientForm.status" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white focus:ring-2 focus:ring-slate-900 outline-none">
+                <option value="估價中">估價中</option>
+                <option value="已出單">已出單</option>
+                <option value="已付訂金">已付訂金</option>
+                <option value="已結清">已結清</option>
+                <option value="作廢">作廢</option>
               </select>
             </div>
-            <div class="sm:col-span-2"><label class="block text-xs font-medium text-slate-600 mb-1">案場地址</label><input v-model.trim="clientForm.address" type="text" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50 focus:bg-white outline-none" /></div>
-            <div><label class="block text-xs font-medium text-slate-600 mb-1">估價單號</label><input v-model.trim="clientForm.quoteNo" type="text" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50 focus:bg-white outline-none font-mono" /></div>
-            <div><label class="block text-xs font-medium text-slate-600 mb-1">出單日期</label><input v-model="clientForm.issueDate" type="date" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50 focus:bg-white outline-none font-mono" /></div>
-            <div><label class="block text-xs font-medium text-slate-600 mb-1">應收金額</label><input v-model.number="clientForm.receivableAmount" type="number" min="0" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50 focus:bg-white outline-none font-mono" /></div>
-            <div><label class="block text-xs font-medium text-slate-600 mb-1">已收金額</label><input v-model.number="clientForm.receivedAmount" type="number" min="0" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50 focus:bg-white outline-none font-mono" /></div>
-            <div><label class="block text-xs font-medium text-slate-600 mb-1">收款日期</label><input v-model="clientForm.paymentDate" type="date" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50 focus:bg-white outline-none font-mono" /></div>
-            <div class="flex flex-col justify-end"><button type="submit" class="w-full px-4 py-2 text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-xl shadow-sm transition">{{ editingClientId ? '儲存修改' : '+ 新增建檔' }}</button></div>
-            <div class="sm:col-span-2 lg:col-span-4"><label class="block text-xs font-medium text-slate-600 mb-1">備註</label><input v-model.trim="clientForm.note" type="text" placeholder="收款方式、出單註記等" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50 focus:bg-white outline-none" /></div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-medium text-slate-600 mb-1">案場地址</label>
+              <input v-model.trim="clientForm.address" type="text" lang="zh-TW" placeholder="例：屏東市自由路 123 號" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-slate-900 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">估價單號</label>
+              <input v-model.trim="clientForm.quoteNo" type="text" placeholder="例：20261227-01" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-slate-900 outline-none font-mono" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">出單日期</label>
+              <input v-model="clientForm.issueDate" type="date" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-slate-900 outline-none font-mono" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">應收金額</label>
+              <input v-model.number="clientForm.receivableAmount" type="number" min="0" step="1" placeholder="0" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-slate-900 outline-none font-mono" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">已收金額</label>
+              <input v-model.number="clientForm.receivedAmount" type="number" min="0" step="1" placeholder="0" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-slate-900 outline-none font-mono" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">收款日期</label>
+              <input v-model="clientForm.paymentDate" type="date" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-slate-900 outline-none font-mono" />
+            </div>
+            <div class="flex flex-col justify-end">
+              <button type="submit" class="w-full px-4 py-2 text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg shadow-sm transition">{{ editingClientId ? '儲存修改' : '+ 新增建檔' }}</button>
+            </div>
+            <div class="sm:col-span-2 lg:col-span-4">
+              <label class="block text-xs font-medium text-slate-600 mb-1">備註</label>
+              <input v-model.trim="clientForm.note" type="text" lang="zh-TW" placeholder="例：轉帳後五碼、開立發票等" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-slate-900 outline-none" />
+            </div>
           </form>
         </div>
 
         <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
           <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div class="flex flex-wrap items-center gap-2.5 flex-1">
-              <div class="relative flex-1 min-w-[220px] max-w-sm">
-                <input
-                  v-model.trim="clientSearch"
-                  type="text"
-                  placeholder="搜尋案場、客戶、電話、單號、備註..."
-                  class="w-full pl-9 pr-10 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50 focus:bg-white outline-none"
-                />
-                <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
-                </svg>
+              <div class="relative flex-1 min-w-[220px] max-w-sm flex items-center gap-1.5">
+                <div class="relative flex-1">
+                  <input v-model.trim="clientSearch" type="text" lang="zh-TW" placeholder="搜尋案場、客戶、電話、單號..." class="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-slate-900 outline-none" />
+                  <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" /></svg>
+                </div>
                 <button
                   type="button"
-                  @click="toggleVoice('clientSearch', v => clientSearch = v)"
-                  :class="voiceTarget === 'clientSearch' ? 'voice-listening' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-200'"
-                  class="absolute right-1.5 top-1.5 w-7 h-7 rounded-lg flex items-center justify-center transition"
+                  @click="startVoiceInput('clientSearch')"
+                  :class="voiceTarget === 'clientSearch' ? 'mic-active' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+                  class="p-2 rounded-lg transition shrink-0"
                   title="語音輸入搜尋"
                 >
-                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z" />
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8" />
-                  </svg>
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" /></svg>
                 </button>
               </div>
-              <select v-model="clientStatusFilter" class="px-3 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50 outline-none">
-                <option value="">全部狀態</option><option value="估價中">估價中</option><option value="已出單">已出單</option>
-                <option value="已付訂金">已付訂金</option><option value="已結清">已結清</option><option value="作廢">作廢</option>
+              <select v-model="clientStatusFilter" class="px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white focus:ring-2 focus:ring-slate-900 outline-none">
+                <option value="">全部狀態</option>
+                <option value="估價中">估價中</option>
+                <option value="已出單">已出單</option>
+                <option value="已付訂金">已付訂金</option>
+                <option value="已結清">已結清</option>
+                <option value="作廢">作廢</option>
               </select>
             </div>
-            <button @click="exportClientsExcel" class="px-3.5 py-2 text-sm font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition self-start lg:self-auto">匯出帳務 Excel</button>
+            <button @click="exportClientsExcel" class="px-3.5 py-2 text-sm font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition self-start lg:self-auto">匯出帳務 Excel</button>
           </div>
+
           <div class="overflow-x-auto border border-slate-200 rounded-xl">
             <table class="w-full text-sm text-left">
               <thead class="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
@@ -912,20 +987,28 @@
                   <td colspan="11" class="px-4 py-10 text-center text-slate-400">找不到符合條件的案場／客戶紀錄</td>
                 </tr>
                 <tr v-for="rec in filteredClientRecords" :key="rec.id" class="hover:bg-slate-50">
-                  <td class="px-3 py-2.5 whitespace-nowrap"><span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold" :class="statusBadgeClass(rec.status)">{{ rec.status }}</span></td>
-                  <td class="px-3 py-2.5 font-medium whitespace-nowrap"><div>{{ rec.siteName }}</div><div v-if="rec.address" class="text-xs text-slate-400 font-normal truncate max-w-[180px]">{{ rec.address }}</div></td>
-                  <td class="px-3 py-2.5 whitespace-nowrap"><div>{{ rec.clientName || '-' }}</div><div v-if="rec.phone" class="text-xs text-slate-500 font-mono">{{ rec.phone }}</div></td>
+                  <td class="px-3 py-2.5 whitespace-nowrap">
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold" :class="statusBadgeClass(rec.status)">{{ rec.status }}</span>
+                  </td>
+                  <td class="px-3 py-2.5 font-medium whitespace-nowrap">
+                    <div>{{ rec.siteName }}</div>
+                    <div v-if="rec.address" class="text-xs text-slate-400 font-normal truncate max-w-[180px]" :title="rec.address">{{ rec.address }}</div>
+                  </td>
+                  <td class="px-3 py-2.5 whitespace-nowrap">
+                    <div>{{ rec.clientName || '-' }}</div>
+                    <div v-if="rec.phone" class="text-xs text-slate-500 font-mono">{{ rec.phone }}</div>
+                  </td>
                   <td class="px-3 py-2.5 font-mono text-xs whitespace-nowrap">{{ rec.quoteNo || '-' }}</td>
                   <td class="px-3 py-2.5 font-mono text-xs whitespace-nowrap">{{ rec.issueDate || '-' }}</td>
                   <td class="px-3 py-2.5 font-mono text-xs whitespace-nowrap">{{ rec.paymentDate || '-' }}</td>
                   <td class="px-3 py-2.5 text-right font-mono whitespace-nowrap">${{ formatNumber(rec.receivableAmount) }}</td>
                   <td class="px-3 py-2.5 text-right font-mono text-emerald-700 whitespace-nowrap">${{ formatNumber(rec.receivedAmount) }}</td>
                   <td class="px-3 py-2.5 text-right font-mono font-bold whitespace-nowrap" :class="getUnpaidAmount(rec) > 0 && rec.status !== '作廢' ? 'text-rose-600 bg-rose-50/60' : 'text-slate-500'">${{ formatNumber(getUnpaidAmount(rec)) }}</td>
-                  <td class="px-3 py-2.5 text-xs max-w-[180px] truncate">{{ rec.note || '-' }}</td>
+                  <td class="px-3 py-2.5 text-xs max-w-[180px] truncate" :title="rec.note">{{ rec.note || '-' }}</td>
                   <td class="px-3 py-2.5 whitespace-nowrap text-right space-x-1">
-                    <button @click="applyClientToQuote(rec)" class="px-2.5 py-1 text-xs font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition">報價單</button>
-                    <button @click="editClientRecord(rec)" class="px-2 py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition">編輯</button>
-                    <button @click="deleteClientRecord(rec.id)" class="px-2 py-1 text-xs font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg transition">刪除</button>
+                    <button @click="applyClientToQuote(rec)" class="px-2 py-1 text-xs font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-md transition">報價單</button>
+                    <button @click="editClientRecord(rec)" class="px-2 py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition">編輯</button>
+                    <button @click="confirmDeleteClient(rec)" class="px-2 py-1 text-xs font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-md transition">刪除</button>
                   </td>
                 </tr>
               </tbody>
@@ -939,83 +1022,82 @@
   <script>
     const { createApp, ref, computed, watch, onMounted } = Vue;
 
-    const STORAGE_KEY_COSTS = 'kaisheng_costs_v2';
-    const STORAGE_KEY_CALC_SHEET = 'kaisheng_calc_sheet_v2';
-    const STORAGE_KEY_QUOTE = 'kaisheng_quote_v2';
-    const STORAGE_KEY_QUOTE_SEQ = 'kaisheng_quote_seq_v2';
-    const STORAGE_KEY_CLIENTS = 'kaisheng_clients_v2';
-    const STORAGE_KEY_FONT_SCALE = 'kaisheng_font_scale_v2';
+    const STORAGE_KEY_COSTS = 'kaisheng_est_costs_v2';
+    const STORAGE_KEY_WORKSHEET = 'kaisheng_est_worksheet_v2';
+    const STORAGE_KEY_QUOTE = 'kaisheng_est_quote_v2';
+    const STORAGE_KEY_CLIENTS = 'kaisheng_est_clients_v2';
+    const STORAGE_KEY_FONT = 'kaisheng_est_font_v2';
+    const STORAGE_KEY_SEQ = 'kaisheng_est_seq_v2';
 
     function getTodayStr() {
       const d = new Date();
-      const yyyy = d.getFullYear();
-      const mm = String(d.getMonth() + 1).padStart(2, '0');
-      const dd = String(d.getDate()).padStart(2, '0');
-      return `${yyyy}-${mm}-${dd}`;
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     }
 
-    function generateQuoteNo(increment = true) {
+    function nextQuoteNo() {
       const todayKey = getTodayStr().replace(/-/g, '');
-      let state = { dateKey: todayKey, seq: 1 };
+      let seqObj = { date: todayKey, seq: 0 };
       try {
-        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY_QUOTE_SEQ) || 'null');
-        if (saved && saved.dateKey === todayKey) {
-          state = saved;
+        const saved = localStorage.getItem(STORAGE_KEY_SEQ);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && parsed.date === todayKey) seqObj = parsed;
         }
       } catch {}
-      if (increment) state.seq += 1;
-      localStorage.setItem(STORAGE_KEY_QUOTE_SEQ, JSON.stringify(state));
-      return `${todayKey}-${String(state.seq).padStart(2, '0')}`;
+      seqObj.seq += 1;
+      try { localStorage.setItem(STORAGE_KEY_SEQ, JSON.stringify(seqObj)); } catch {}
+      return `${todayKey}-${String(seqObj.seq).padStart(2, '0')}`;
     }
 
-    function createBlankRows(count = 12) {
+    function createBlankWorksheetRows(count = 10) {
       return Array.from({ length: count }, (_, i) => ({
-        id: 'r_' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 6),
-        name: '', spec: '', qty: '', unitPrice: '', remark: ''
+        id: 'ws_' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 5),
+        nameSpec: '',
+        qty: '',
+        costUnitPrice: '',
+        remark: ''
       }));
     }
 
-    function createBlankCalcRows(count = 10) {
+    function createBlankQuoteRows(count = 12) {
       return Array.from({ length: count }, (_, i) => ({
-        id: 'cr_' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 6),
-        name: '', qty: '', unitCost: '', remark: ''
+        id: 'qr_' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 5),
+        name: '',
+        spec: '',
+        qty: '',
+        unitPrice: '',
+        remark: ''
       }));
-    }
-
-    function combineNameSpec(item) {
-      const n = (item.name || '').trim();
-      const s = (item.spec || '').trim();
-      if (!s) return n;
-      if (n.includes(s)) return n;
-      return `${n} ${s}`.trim();
     }
 
     const DEFAULT_COST_RECORDS = [
-      { id: 'seed_1', supplier: '大亞材料行', name: '2.0mm 單心線 100M/捲', spec: '', unit: '捲', unitPrice: 1180, updatedDate: '2026-10-01', note: '舊價（銅價調漲前）', createdAt: 1790812800000 },
-      { id: 'seed_2', supplier: '大亞材料行', name: '2.0mm 單心線 100M/捲', spec: '', unit: '捲', unitPrice: 1260, updatedDate: '2026-12-20', note: '最新調漲價格', createdAt: 1797724800000 },
-      { id: 'seed_3', supplier: '南亞水電材料', name: 'PVC 南亞厚管 (W管) 6分 (20mm) / 4M', spec: '', unit: '支', unitPrice: 68, updatedDate: '2026-12-15', note: '給水用', createdAt: 1797292800000 },
-      { id: 'seed_4', supplier: '國際電料行', name: '無熔絲開關 NFB 2P 20A', spec: '', unit: '只', unitPrice: 145, updatedDate: '2026-12-18', note: '士林/東元標準品', createdAt: 1797552000000 },
-      { id: 'seed_5', supplier: '國際電料行', name: '星光單切開關附蓋板 110V 15A', spec: '', unit: '組', unitPrice: 95, updatedDate: '2026-12-10', note: '含埋入盒另計', createdAt: 1796860800000 }
+      { id: 'seed_1', supplier: '大亞材料行', nameSpec: '2.0mm 單心線 100M/捲', unitPrice: 1180, updatedDate: '2026-10-01', note: '舊價（銅價調漲前）', createdAt: 1790812800000 },
+      { id: 'seed_2', supplier: '大亞材料行', nameSpec: '2.0mm 單心線 100M/捲', unitPrice: 1260, updatedDate: '2026-12-20', note: '最新調漲價格', createdAt: 1797724800000 },
+      { id: 'seed_3', supplier: '南亞水電材料', nameSpec: 'PVC 南亞厚管 (W管) 6分 / 4M', unitPrice: 68, updatedDate: '2026-12-15', note: '給水用', createdAt: 1797292800000 },
+      { id: 'seed_4', supplier: '國際電料行', nameSpec: '無熔絲開關 NFB 2P 20A', unitPrice: 145, updatedDate: '2026-12-18', note: '士林/東元標準品', createdAt: 1797552000000 },
+      { id: 'seed_5', supplier: '國際電料行', nameSpec: '星光單切開關附蓋板 110V 15A', unitPrice: 95, updatedDate: '2026-12-10', note: '埋入盒另計', createdAt: 1796860800000 }
     ];
 
     const DEFAULT_CLIENT_RECORDS = [
-      {
-        id: 'cl_seed_1', siteName: '屏東市自由路王宅衛浴翻修', clientName: '王志明', phone: '0912-345-678',
-        address: '屏東市自由路 128 號', quoteNo: '20261215-01', status: '已付訂金',
-        issueDate: '2026-12-15', paymentDate: '2026-12-18', receivableAmount: 48000, receivedAmount: 15000,
-        note: '匯款訂金 3 成，尾款完工驗收付清'
-      },
-      {
-        id: 'cl_seed_2', siteName: '萬丹陳記餐飲店配電工程', clientName: '陳小姐', phone: '0933-888-221',
-        address: '屏東縣萬丹鄉萬丹路 55 號', quoteNo: '20261220-02', status: '已出單',
-        issueDate: '2026-12-20', paymentDate: '', receivableAmount: 32500, receivedAmount: 0,
-        note: '已傳 PDF 報價單給客戶確認'
-      }
+      { id: 'cl_seed_1', siteName: '屏東市自由路王宅衛浴翻修', clientName: '王志明', phone: '0912-345-678', address: '屏東市自由路 128 號', quoteNo: '20261215-01', status: '已付訂金', issueDate: '2026-12-15', paymentDate: '2026-12-18', receivableAmount: 48000, receivedAmount: 15000, note: '匯款訂金 3 成' },
+      { id: 'cl_seed_2', siteName: '萬丹陳記餐飲店配電工程', clientName: '陳小姐', phone: '0933-888-221', address: '屏東縣萬丹鄉萬丹路 55 號', quoteNo: '20261220-02', status: '已出單', issueDate: '2026-12-20', paymentDate: '', receivableAmount: 32500, receivedAmount: 0, note: '已傳 PDF 報價單' }
     ];
 
     createApp({
       setup() {
         const activeTab = ref('db');
+
+        // 字體縮放
+        const fontScale = ref('normal');
+        function setFontScale(scale) {
+          fontScale.value = scale;
+          const html = document.documentElement;
+          html.classList.remove('font-scale-normal', 'font-scale-large', 'font-scale-xlarge');
+          html.classList.add('font-scale-' + scale);
+          try { localStorage.setItem(STORAGE_KEY_FONT, scale); } catch {}
+        }
+
+        // Toast 提示
         const toast = ref({ show: false, message: '', type: 'info' });
         let toastTimer = null;
         function showToast(message, type = 'info') {
@@ -1024,110 +1106,63 @@
           toastTimer = setTimeout(() => { toast.value.show = false; }, 2600);
         }
 
-        // ====== 頁籤二：搜尋成本（保留歷史價格與最新價，不計算利潤） ======
-        const searchQuery = ref('');
-        const searchSupplierFilter = ref('');
-        const searchOnlyLatest = ref(false);
-        const filteredSearchItems = computed(() => {
-          const kw = searchQuery.value.toLowerCase();
-          return annotatedCostRecords.value.filter(i => {
-            if (searchOnlyLatest.value && !i.isLatest) return false;
-            if (searchSupplierFilter.value && i.supplier !== searchSupplierFilter.value) return false;
-            if (kw && !`${i.supplier} ${i.displayName} ${i.note || ''}`.toLowerCase().includes(kw)) return false;
-            return true;
-          });
-        });
-        function exportSearchExcel() {
-          const rows = filteredSearchItems.value.map(i => ({
-            '狀態': i.isLatest ? '最新價' : '歷史價',
-            '材料行': i.supplier, '品名/規格': i.displayName, '單位': i.unit || '',
-            '更新日期': i.updatedDate, '未稅成本': Number(i.unitPrice) || 0, '備註': i.note || ''
-          }));
-          const wb = XLSX.utils.book_new();
-          XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), '成本查詢');
-          XLSX.writeFile(wb, `材料成本查詢_${getTodayStr()}.xlsx`);
-          showToast('已匯出成本查詢 Excel');
-        }
-
-        // ====== 字體大小縮放（長輩友善） ======
-        const fontScale = ref(100);
-        function setFontScale(scale) {
-          fontScale.value = scale;
-          document.documentElement.style.fontSize = `${scale}%`;
-          localStorage.setItem(STORAGE_KEY_FONT_SCALE, String(scale));
-        }
-
-        // ====== 防呆二次確認彈窗（取代 confirm） ======
-        const confirmDialog = ref({ show: false, title: '', message: '', confirmText: '確定', onConfirm: null });
-        function askConfirm({ title, message, confirmText = '確定', onConfirm }) {
-          confirmDialog.value = { show: true, title, message, confirmText, onConfirm };
-        }
-        function closeConfirm() {
-          confirmDialog.value.show = false;
-          confirmDialog.value.onConfirm = null;
+        // 防呆二次確認 Modal
+        const confirmModal = ref({ show: false, title: '', message: '', confirmText: '確定', onConfirm: null });
+        function openConfirm(title, message, onConfirm, confirmText = '確定刪除') {
+          confirmModal.value = { show: true, title, message, confirmText, onConfirm };
         }
         function runConfirmAction() {
-          const fn = confirmDialog.value.onConfirm;
-          closeConfirm();
-          if (typeof fn === 'function') fn();
+          if (typeof confirmModal.value.onConfirm === 'function') confirmModal.value.onConfirm();
+          confirmModal.value.show = false;
         }
 
-        // ====== 語音輸入（Web Speech API - 繁體中文） ======
+        // 繁體中文語音輸入 (Web Speech API)
         const voiceTarget = ref('');
-        let speechRecognition = null;
-        function toggleVoice(targetKey, onResult) {
+        let recognition = null;
+        function startVoiceInput(target) {
           const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
           if (!SpeechRec) {
             showToast('此瀏覽器不支援語音輸入，建議使用 Chrome 或 Edge', 'error');
             return;
           }
-          if (voiceTarget.value === targetKey && speechRecognition) {
-            speechRecognition.stop();
+          if (voiceTarget.value === target && recognition) {
+            recognition.stop();
             voiceTarget.value = '';
             return;
           }
-          if (speechRecognition) {
-            try { speechRecognition.stop(); } catch {}
-          }
-          const rec = new SpeechRec();
-          rec.lang = 'zh-TW';
-          rec.interimResults = false;
-          rec.maxAlternatives = 1;
-          speechRecognition = rec;
-          voiceTarget.value = targetKey;
-          rec.onresult = (e) => {
-            const text = e.results?.[0]?.[0]?.transcript || '';
-            if (text && typeof onResult === 'function') {
-              onResult(text.trim());
-              showToast(`已語音輸入：「${text.trim()}」`);
+          if (recognition) { try { recognition.stop(); } catch {} }
+          recognition = new SpeechRec();
+          recognition.lang = 'zh-TW';
+          recognition.interimResults = false;
+          voiceTarget.value = target;
+          recognition.onresult = (e) => {
+            const transcript = (e.results[0]?.[0]?.transcript || '').trim();
+            if (transcript) {
+              if (target === 'dbSearch') dbSearch.value = transcript;
+              else if (target === 'searchQuery') searchQuery.value = transcript;
+              else if (target === 'quoteSearchQuery') { quoteSearchQuery.value = transcript; quoteSearchFocused.value = true; }
+              else if (target === 'quoteClient') quote.value.clientName = transcript;
+              else if (target === 'clientSearch') clientSearch.value = transcript;
+              showToast(`已輸入：「${transcript}」`);
             }
           };
-          rec.onerror = () => {
-            showToast('語音辨識未成功，請再試一次', 'error');
-            voiceTarget.value = '';
-          };
-          rec.onend = () => {
-            if (voiceTarget.value === targetKey) voiceTarget.value = '';
-          };
-          try {
-            rec.start();
-          } catch {
-            voiceTarget.value = '';
-          }
+          recognition.onerror = () => { voiceTarget.value = ''; };
+          recognition.onend = () => { voiceTarget.value = ''; };
+          recognition.start();
         }
 
-        // ====== 頁籤一：材料成本資料庫（品名規格同一欄） ======
+        // ====== 頁籤一：成本庫 ======
         const costRecords = ref([]);
         const dbSearch = ref('');
         const dbSupplierFilter = ref('');
         const dbOnlyLatest = ref(false);
-        const newRecord = ref({ supplier: '', name: '', unit: '', unitPrice: '', updatedDate: getTodayStr(), note: '' });
+        const newRecord = ref({ supplier: '', nameSpec: '', unitPrice: '', updatedDate: getTodayStr(), note: '' });
 
         function resetForm() {
-          newRecord.value = { supplier: '', name: '', unit: '', unitPrice: '', updatedDate: getTodayStr(), note: '' };
+          newRecord.value = { supplier: '', nameSpec: '', unitPrice: '', updatedDate: getTodayStr(), note: '' };
         }
         function makeGroupKey(item) {
-          return `${(item.supplier || '').trim()}||${combineNameSpec(item)}`;
+          return `${(item.supplier || '').trim()}||${(item.nameSpec || '').trim()}`;
         }
         const uniqueSuppliers = computed(() => Array.from(new Set(costRecords.value.map(r => (r.supplier || '').trim()).filter(Boolean))).sort());
 
@@ -1144,74 +1179,61 @@
             .sort((a, b) => (b.updatedDate || '').localeCompare(a.updatedDate || '') || (b.createdAt || 0) - (a.createdAt || 0))
             .map(item => {
               const key = makeGroupKey(item);
-              const displayName = combineNameSpec(item);
-              return { ...item, displayName, groupKey: key, isLatest: latestMap.get(key)?.id === item.id };
+              return { ...item, groupKey: key, isLatest: latestMap.get(key)?.id === item.id };
             });
         });
 
         const latestCostItems = computed(() => annotatedCostRecords.value.filter(i => i.isLatest));
+
         const filteredDbRecords = computed(() => {
           const kw = dbSearch.value.toLowerCase();
           return annotatedCostRecords.value.filter(item => {
             if (dbOnlyLatest.value && !item.isLatest) return false;
             if (dbSupplierFilter.value && item.supplier !== dbSupplierFilter.value) return false;
-            if (kw && !`${item.supplier} ${item.displayName} ${item.note || ''}`.toLowerCase().includes(kw)) return false;
+            if (kw && !`${item.supplier} ${item.nameSpec} ${item.note || ''}`.toLowerCase().includes(kw)) return false;
             return true;
           });
         });
 
         function addCostRecord() {
-          if (!newRecord.value.supplier || !newRecord.value.name) {
-            showToast('請填寫材料行與品名/規格', 'error');
-            return;
-          }
+          if (!newRecord.value.supplier || !newRecord.value.nameSpec) return;
           costRecords.value.unshift({
             id: 'c_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
             supplier: newRecord.value.supplier.trim(),
-            name: newRecord.value.name.trim(),
-            spec: '',
-            unit: (newRecord.value.unit || '').trim(),
+            nameSpec: newRecord.value.nameSpec.trim(),
             unitPrice: Number(newRecord.value.unitPrice) || 0,
             updatedDate: newRecord.value.updatedDate || getTodayStr(),
             note: (newRecord.value.note || '').trim(),
             createdAt: Date.now()
           });
-          showToast(`已新增「${newRecord.value.name}」成本紀錄`);
+          showToast(`已新增「${newRecord.value.nameSpec}」`);
           resetForm();
         }
         function prefillUpdateForm(item) {
-          newRecord.value = { supplier: item.supplier, name: item.displayName, unit: item.unit || '', unitPrice: item.unitPrice, updatedDate: getTodayStr(), note: '' };
+          newRecord.value = { supplier: item.supplier, nameSpec: item.nameSpec, unitPrice: item.unitPrice, updatedDate: getTodayStr(), note: '' };
           window.scrollTo({ top: 0, behavior: 'smooth' });
           showToast('已帶入資料，請修改最新單價後送出');
         }
-        function deleteCostRecord(id) {
-          const target = costRecords.value.find(r => r.id === id);
-          askConfirm({
-            title: '確定要刪除這筆成本紀錄嗎？',
-            message: target ? `即將刪除「${target.supplier} - ${combineNameSpec(target)}（$${formatPrice(target.unitPrice)}）」，刪除後無法復原。` : '刪除後無法復原，請再次確認。',
-            confirmText: '確定刪除',
-            onConfirm: () => {
-              costRecords.value = costRecords.value.filter(r => r.id !== id);
-              showToast('已刪除該筆成本紀錄');
-            }
+        function confirmDeleteCost(item) {
+          openConfirm('確定刪除成本紀錄？', `即將刪除「${item.supplier}｜${item.nameSpec}」($${formatPrice(item.unitPrice)})，刪除後無法復原。`, () => {
+            costRecords.value = costRecords.value.filter(r => r.id !== item.id);
+            showToast('已刪除該筆成本紀錄');
           });
         }
         function exportDbExcel() {
-          const rows = annotatedCostRecords.value.map(i => ({
-            '狀態': i.isLatest ? '最新價' : '歷史價', '材料行': i.supplier, '品名/規格': i.displayName,
-            '單位': i.unit || '', '未稅單價': Number(i.unitPrice) || 0, '更新價格日期': i.updatedDate, '備註': i.note || ''
-          }));
+          const rows = annotatedCostRecords.value.map(i => ({ '狀態': i.isLatest ? '最新價' : '歷史價', '材料行': i.supplier, '品名/規格': i.nameSpec, '未稅單價': Number(i.unitPrice) || 0, '更新價格日期': i.updatedDate, '備註': i.note || '' }));
+          const ws = XLSX.utils.json_to_sheet(rows);
           const wb = XLSX.utils.book_new();
-          XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), '材料成本資料庫');
-          XLSX.writeFile(wb, `材料成本資料庫_${getTodayStr()}.xlsx`);
-          showToast('已匯出材料成本資料庫 Excel');
+          XLSX.utils.book_append_sheet(wb, ws, '材料成本資料庫');
+          XLSX.writeFile(wb, `凱勝_材料成本庫_${getTodayStr()}.xlsx`);
+          showToast('已匯出材料成本庫 Excel');
         }
         function exportDbJson() {
           const blob = new Blob([JSON.stringify(costRecords.value, null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob);
-          const a = document.createElement('a'); a.href = url; a.download = `材料成本備份_${getTodayStr()}.json`; a.click();
+          const a = document.createElement('a'); a.href = url; a.download = `凱勝_成本備份_${getTodayStr()}.json`; a.click();
           URL.revokeObjectURL(url);
-          showToast('已下載 JSON 備份檔');
+          showToast('已下載 JSON 備份');
         }
         function importDbFile(event) {
           const file = event.target.files?.[0];
@@ -1229,208 +1251,155 @@
                 const imported = rows.filter(r => r['材料行'] && (r['品名/規格'] || r['品名'])).map((r, i) => ({
                   id: 'imp_' + Date.now() + '_' + i,
                   supplier: String(r['材料行']).trim(),
-                  name: String(r['品名/規格'] || `${r['品名'] || ''} ${r['規格'] || ''}`).trim(),
-                  spec: '',
-                  unit: String(r['單位'] || '').trim(),
+                  nameSpec: String(r['品名/規格'] || `${r['品名']} ${r['規格'] || ''}`).trim(),
                   unitPrice: Number(r['未稅單價']) || 0,
                   updatedDate: String(r['更新價格日期'] || getTodayStr()).slice(0, 10),
                   note: String(r['備註'] || '').trim(),
                   createdAt: Date.now() + i
                 }));
-                if (imported.length > 0) { costRecords.value = [...imported, ...costRecords.value]; showToast(`已匯入 ${imported.length} 筆 Excel 資料`); }
+                if (imported.length) { costRecords.value = [...imported, ...costRecords.value]; showToast(`已從 Excel 匯入 ${imported.length} 筆`); }
               }
             } catch { showToast('匯入失敗，請確認檔案格式', 'error'); }
             finally { event.target.value = ''; }
           };
-          if (isJson) reader.readAsText(file); else reader.readAsArrayBuffer(file);
+          isJson ? reader.readAsText(file) : reader.readAsArrayBuffer(file);
         }
 
-        // ====== 頁籤三：試算表（形式與報價單雷同，小計後乘利潤 % 再加人力成本） ======
-        const calcSearchQuery = ref('');
-        const calcSearchFocused = ref(false);
-        const calcSheet = ref({
-          siteName: '',
-          date: getTodayStr(),
-          profitPercent: 30,
-          laborCost: 0,
-          rows: createBlankCalcRows(10)
+        // ====== 頁籤二：搜尋成本 ======
+        const searchQuery = ref('');
+        const searchSupplierFilter = ref('');
+        const searchOnlyLatest = ref(false);
+        const filteredSearchItems = computed(() => {
+          const kw = searchQuery.value.toLowerCase();
+          return annotatedCostRecords.value.filter(item => {
+            if (searchOnlyLatest.value && !item.isLatest) return false;
+            if (searchSupplierFilter.value && item.supplier !== searchSupplierFilter.value) return false;
+            if (kw && !`${item.supplier} ${item.nameSpec} ${item.note || ''}`.toLowerCase().includes(kw)) return false;
+            return true;
+          });
         });
-        const calcSearchResults = computed(() => {
-          const kw = calcSearchQuery.value.toLowerCase();
-          if (!kw) return [];
-          return latestCostItems.value.filter(i => `${i.displayName} ${i.supplier}`.toLowerCase().includes(kw)).slice(0, 15);
-        });
-        function handleCalcSearchBlur() { setTimeout(() => { calcSearchFocused.value = false; }, 150); }
-        function selectSearchItemForCalc(item) { addItemToCalc(item); calcSearchQuery.value = ''; calcSearchFocused.value = false; }
-        function addItemToCalc(item) {
-          const entry = {
-            id: 'cr_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-            name: item.displayName,
-            qty: 1,
-            unitCost: Number((Number(item.unitPrice) || 0).toFixed(2)),
-            remark: item.unit ? `單位：${item.unit}` : ''
-          };
-          const idx = calcSheet.value.rows.findIndex(r => !r.name && !r.unitCost);
-          if (idx !== -1) calcSheet.value.rows.splice(idx, 1, entry); else calcSheet.value.rows.push(entry);
-          showToast(`已將「${item.displayName}」加入試算表`);
+
+        // ====== 頁籤三：試算表 ======
+        const worksheet = ref({ title: '', date: getTodayStr(), marginPercent: 30, laborCost: 0, rows: createBlankWorksheetRows(10) });
+
+        function confirmNewWorksheet() {
+          openConfirm('新增空白試算表？', '這將會清空目前試算表的案場名稱、明細與人力成本，利潤將重置為 30%。', () => {
+            worksheet.value = { title: '', date: getTodayStr(), marginPercent: 30, laborCost: 0, rows: createBlankWorksheetRows(10) };
+            showToast('已建立空白試算表');
+          }, '確定新增');
         }
-        function onCalcRowNameChange(row) {
-          const name = (row.name || '').trim();
-          if (!name) return;
-          const match = latestCostItems.value.find(i => i.displayName === name);
+        function addBlankWorksheetRow() {
+          worksheet.value.rows.push({ id: 'ws_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5), nameSpec: '', qty: '', costUnitPrice: '', remark: '' });
+        }
+        function removeWorksheetRow(idx) {
+          worksheet.value.rows.splice(idx, 1);
+          if (worksheet.value.rows.length === 0) addBlankWorksheetRow();
+        }
+        function autoFillWorksheetCost(row) {
+          const txt = (row.nameSpec || '').trim().toLowerCase();
+          if (!txt) return;
+          const match = latestCostItems.value.find(i => i.nameSpec.toLowerCase() === txt) || latestCostItems.value.find(i => i.nameSpec.toLowerCase().includes(txt));
           if (match) {
-            row.unitCost = Number((Number(match.unitPrice) || 0).toFixed(2));
+            row.nameSpec = match.nameSpec;
+            row.costUnitPrice = Number(match.unitPrice) || 0;
             if (!row.qty) row.qty = 1;
-            if (!row.remark && match.unit) row.remark = `單位：${match.unit}`;
-            showToast(`已自動帶入「${match.displayName}」成本 $${formatPrice(row.unitCost)}`);
           }
         }
-        function addBlankCalcRow() { calcSheet.value.rows.push({ id: 'cr_' + Date.now(), name: '', qty: '', unitCost: '', remark: '' }); }
-        function removeCalcRow(idx) { calcSheet.value.rows.splice(idx, 1); if (calcSheet.value.rows.length === 0) addBlankCalcRow(); }
-        function createNewCalcSheet() {
-          askConfirm({
-            title: '新增一張空白試算表？',
-            message: '這將會清空目前試算表的案場名稱、所有明細、人力成本，並將利潤重置為 30%。',
-            confirmText: '確定新增',
-            onConfirm: () => {
-              calcSheet.value = {
-                siteName: '',
-                date: getTodayStr(),
-                profitPercent: 30,
-                laborCost: 0,
-                rows: createBlankCalcRows(10)
-              };
-              showToast('已新增空白試算表');
-            }
-          });
+        function addItemToWorksheet(item) {
+          const emptyIdx = worksheet.value.rows.findIndex(r => !r.nameSpec && !r.costUnitPrice);
+          const entry = { id: 'ws_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5), nameSpec: item.nameSpec, qty: 1, costUnitPrice: Number(item.unitPrice) || 0, remark: item.supplier };
+          if (emptyIdx !== -1) worksheet.value.rows.splice(emptyIdx, 1, entry);
+          else worksheet.value.rows.push(entry);
+          activeTab.value = 'worksheet';
+          showToast(`已將「${item.nameSpec}」加入試算表`);
         }
-        function clearCalcRows() {
-          askConfirm({
-            title: '確定要清空試算表明細嗎？',
-            message: '這將會清除試算表內所有項目，並重置為 10 列空白列。',
-            confirmText: '確定清空',
-            onConfirm: () => {
-              calcSheet.value.rows = createBlankCalcRows(10);
-              calcSheet.value.laborCost = 0;
-              calcSheet.value.profitPercent = 30;
-              showToast('已清空試算表明細');
-            }
-          });
+        function worksheetRowCost(row) {
+          return Number(((Number(row.qty) || 0) * (Number(row.costUnitPrice) || 0)).toFixed(2));
         }
-        function calcRowAmount(r) {
-          return Number(((Number(r.qty) || 0) * (Number(r.unitCost) || 0)).toFixed(2));
-        }
-        const calcSubtotal = computed(() => Number(calcSheet.value.rows.reduce((s, r) => s + calcRowAmount(r), 0).toFixed(2)));
-        const calcProfitAmount = computed(() => Number((calcSubtotal.value * ((Number(calcSheet.value.profitPercent) || 0) / 100)).toFixed(2)));
-        const calcGrandTotal = computed(() => Number((calcSubtotal.value + calcProfitAmount.value + (Number(calcSheet.value.laborCost) || 0)).toFixed(2)));
+        const worksheetCostSubtotal = computed(() => Number(worksheet.value.rows.reduce((s, r) => s + worksheetRowCost(r), 0).toFixed(2)));
+        const worksheetProfitAmount = computed(() => Number((worksheetCostSubtotal.value * ((Number(worksheet.value.marginPercent) || 0) / 100)).toFixed(2)));
+        const worksheetGrandTotal = computed(() => Math.round(worksheetCostSubtotal.value + worksheetProfitAmount.value + (Number(worksheet.value.laborCost) || 0)));
 
-        function sendCalcToQuote() {
-          const validRows = calcSheet.value.rows.filter(r => r.name || r.unitCost);
-          if (validRows.length === 0) {
-            showToast('試算表目前沒有項目可帶入', 'error');
-            return;
-          }
-          if (calcSheet.value.siteName) quote.value.clientName = calcSheet.value.siteName;
-          const profitFactor = 1 + (Number(calcSheet.value.profitPercent) || 0) / 100;
-          const newRows = validRows.map((r, i) => ({
-            id: 'r_' + Date.now() + '_' + i,
-            name: r.name,
-            spec: '',
-            qty: Number(r.qty) || 1,
-            unitPrice: Math.round((Number(r.unitCost) || 0) * profitFactor),
-            remark: r.remark || ''
-          }));
-          if ((Number(calcSheet.value.laborCost) || 0) > 0) {
-            newRows.push({
-              id: 'r_labor_' + Date.now(),
-              name: '工程施工工資 / 人力成本',
+        function sendWorksheetToQuote() {
+          const margin = Number(worksheet.value.marginPercent) || 0;
+          const factor = 1 + margin / 100;
+          const newRows = worksheet.value.rows
+            .filter(r => r.nameSpec || r.qty || r.costUnitPrice)
+            .map((r, i) => ({
+              id: 'qr_' + Date.now() + '_' + i,
+              name: r.nameSpec,
               spec: '',
-              qty: 1,
-              unitPrice: Math.round(Number(calcSheet.value.laborCost)),
-              remark: ''
-            });
+              qty: Number(r.qty) || 1,
+              unitPrice: Math.round((Number(r.costUnitPrice) || 0) * factor),
+              remark: r.remark || ''
+            }));
+          if (Number(worksheet.value.laborCost) > 0) {
+            newRows.push({ id: 'qr_labor_' + Date.now(), name: '施工工資 / 人力成本', spec: '式', qty: 1, unitPrice: Math.round(Number(worksheet.value.laborCost)), remark: '' });
           }
-          quote.value.rows = newRows;
+          if (newRows.length === 0) { showToast('試算表目前沒有項目可帶入', 'error'); return; }
+          quote.value.clientName = worksheet.value.title || quote.value.clientName;
+          quote.value.rows = [...newRows, ...createBlankQuoteRows(Math.max(0, 12 - newRows.length))];
           activeTab.value = 'quote';
-          showToast('已將試算表項目（含利潤與人力成本）帶入報價單');
+          showToast('已將試算表項目帶入報價單');
         }
-
-        function exportCalcExcel() {
+        function exportWorksheetExcel() {
           const aoa = [
-            ['凱勝工程行　內部試算表'],
-            ['案場名稱：', calcSheet.value.siteName, '', '日期：', calcSheet.value.date],
-            [], ['項次', '品名/規格', '數量', '成本單價(小數二位)', '成本金額', '備註']
+            ['凱勝工程行｜試算表'],
+            ['案場名稱：', worksheet.value.title, '日期：', worksheet.value.date],
+            [],
+            ['項次', '品名/規格', '數量', '成本單價', '成本小計', '備註']
           ];
-          calcSheet.value.rows.forEach((r, i) => {
-            if (r.name || r.qty || r.unitCost || r.remark) {
-              aoa.push([i + 1, r.name, Number(r.qty) || 0, Number(r.unitCost) || 0, calcRowAmount(r), r.remark]);
-            }
+          worksheet.value.rows.forEach((r, i) => {
+            if (r.nameSpec || r.qty || r.costUnitPrice) aoa.push([i + 1, r.nameSpec, Number(r.qty) || 0, Number(r.costUnitPrice) || 0, worksheetRowCost(r), r.remark]);
           });
-          aoa.push([]);
-          aoa.push(['', '', '', '未稅材料成本小計', calcSubtotal.value]);
-          aoa.push(['', '', '', `利潤 (${calcSheet.value.profitPercent || 0}%)`, calcProfitAmount.value]);
-          aoa.push(['', '', '', '人力成本', Number(calcSheet.value.laborCost) || 0]);
-          aoa.push(['', '', '', '預估總額（未稅）', calcGrandTotal.value]);
+          aoa.push([], ['', '', '', '材料成本小計', worksheetCostSubtotal.value], ['', '', '', `利潤 (${worksheet.value.marginPercent}%)`, worksheetProfitAmount.value], ['', '', '', '人力成本', Number(worksheet.value.laborCost) || 0], ['', '', '', '預估總額(未稅)', worksheetGrandTotal.value]);
+          const ws = XLSX.utils.aoa_to_sheet(aoa);
           const wb = XLSX.utils.book_new();
-          XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), '試算表');
-          XLSX.writeFile(wb, `試算表_${calcSheet.value.siteName || calcSheet.value.date}.xlsx`);
+          XLSX.utils.book_append_sheet(wb, ws, '試算表');
+          XLSX.writeFile(wb, `凱勝_試算表_${worksheet.value.title || worksheet.value.date}.xlsx`);
           showToast('已匯出試算表 Excel');
         }
 
         // ====== 頁籤四：正式報價單 ======
         const quoteSearchQuery = ref('');
         const quoteSearchFocused = ref(false);
-        const quote = ref({ no: generateQuoteNo(false), clientName: '', date: getTodayStr(), includeTax: false, validUntil: '', depositPercent: '3', rows: createBlankRows(12) });
+        const quote = ref({ no: nextQuoteNo(), clientName: '', date: getTodayStr(), includeTax: false, validUntil: '', depositPercent: '3', rows: createBlankQuoteRows(12) });
+
         const quoteSearchResults = computed(() => {
           const kw = quoteSearchQuery.value.toLowerCase();
           if (!kw) return [];
-          return latestCostItems.value.filter(i => `${i.displayName} ${i.supplier}`.toLowerCase().includes(kw)).slice(0, 15);
+          return latestCostItems.value.filter(i => `${i.nameSpec} ${i.supplier}`.toLowerCase().includes(kw)).slice(0, 15);
         });
         function handleQuoteSearchBlur() { setTimeout(() => { quoteSearchFocused.value = false; }, 150); }
         function selectSearchItemForQuote(item) { addItemToQuote(item); quoteSearchQuery.value = ''; quoteSearchFocused.value = false; }
+
+        function confirmNewQuote() {
+          openConfirm('新增空白報價單？', '這將會清空目前報價單的所有內容，並自動產生下一組流水單號。', () => {
+            quote.value = { no: nextQuoteNo(), clientName: '', date: getTodayStr(), includeTax: false, validUntil: '', depositPercent: '3', rows: createBlankQuoteRows(12) };
+            showToast(`已建立新報價單 ${quote.value.no}`);
+          }, '確定新增');
+        }
         function addItemToQuote(item) {
-          const entry = { id: 'r_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), name: item.displayName, spec: '', qty: 1, unitPrice: Math.round(Number(item.unitPrice) || 0), remark: item.unit ? `單位：${item.unit}` : '' };
-          const idx = quote.value.rows.findIndex(r => !r.name && !r.spec && !r.unitPrice);
-          if (idx !== -1) quote.value.rows.splice(idx, 1, entry); else quote.value.rows.push(entry);
-          showToast(`已將「${item.displayName}」加入報價單`);
+          const emptyIdx = quote.value.rows.findIndex(r => !r.name && !r.spec && !r.unitPrice);
+          const entry = { id: 'qr_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5), name: item.nameSpec, spec: '', qty: 1, unitPrice: Math.round(Number(item.unitPrice) || 0), remark: '' };
+          if (emptyIdx !== -1) quote.value.rows.splice(emptyIdx, 1, entry);
+          else quote.value.rows.push(entry);
+          activeTab.value = 'quote';
+          showToast(`已將「${item.nameSpec}」加入報價單`);
         }
-        function createNewQuote() {
-          askConfirm({
-            title: '新增一張空白報價單？',
-            message: '這將會清空目前報價單的所有內容，並自動產生下一組流水單號。',
-            confirmText: '確定新增',
-            onConfirm: () => {
-              const nextNo = generateQuoteNo(true);
-              quote.value = {
-                no: nextNo,
-                clientName: '',
-                date: getTodayStr(),
-                includeTax: false,
-                validUntil: '',
-                depositPercent: '3',
-                rows: createBlankRows(12)
-              };
-              showToast(`已新增報價單（單號：${nextNo}）`);
-            }
-          });
-        }
-        function addBlankQuoteRow() { quote.value.rows.push({ id: 'r_' + Date.now(), name: '', spec: '', qty: '', unitPrice: '', remark: '' }); }
+        function addBlankQuoteRow() { quote.value.rows.push({ id: 'qr_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5), name: '', spec: '', qty: '', unitPrice: '', remark: '' }); }
         function removeQuoteRow(idx) { quote.value.rows.splice(idx, 1); if (quote.value.rows.length === 0) addBlankQuoteRow(); }
-        function clearQuoteRows() {
-          askConfirm({
-            title: '確定要清空報價單明細嗎？',
-            message: '這將會清除目前報價單中的所有品名、數量與金額，並重置為 12 列空白列。',
-            confirmText: '確定清空',
-            onConfirm: () => {
-              quote.value.rows = createBlankRows(12);
-              showToast('已清空報價單明細');
-            }
-          });
+        function confirmClearQuote() {
+          openConfirm('清空報價單明細？', '確定要清空目前報價單內的所有品項明細嗎？', () => {
+            quote.value.rows = createBlankQuoteRows(12);
+            showToast('已清空報價單明細');
+          }, '確定清空');
         }
-        function rowAmount(r) { return Math.round((Number(r.qty) || 0) * (Number(r.unitPrice) || 0)); }
-        const quoteSubtotal = computed(() => quote.value.rows.reduce((s, r) => s + rowAmount(r), 0));
+        function rowAmount(row) { return Math.round((Number(row.qty) || 0) * (Number(row.unitPrice) || 0)); }
+        const quoteSubtotal = computed(() => quote.value.rows.reduce((sum, r) => sum + rowAmount(r), 0));
         const quoteTax = computed(() => quote.value.includeTax ? Math.round(quoteSubtotal.value * 0.05) : 0);
         const quoteGrandTotal = computed(() => quoteSubtotal.value + quoteTax.value);
+
         function numberToChinese(num) {
           const n = Math.round(Number(num) || 0);
           if (n === 0) return '零元整';
@@ -1454,107 +1423,101 @@
           }
           return str + '元整';
         }
+        function numberToChineseSlots(num) {
+          const n = Math.round(Number(num) || 0);
+          const digits = ['零', '壹', '貳', '參', '肆', '伍', '陸', '柒', '捌', '玖'];
+          const labels = ['佰', '拾', '萬', '仟', '佰', '拾', '元'];
+          const slice = String(n).padStart(7, ' ').slice(-7);
+          let out = '';
+          for (let i = 0; i < 7; i++) {
+            const ch = slice[i];
+            out += (ch === ' ' ? '　' : digits[Number(ch)]) + labels[i] + (i < 6 ? ' ' : '');
+          }
+          return out + '整';
+        }
+
         function saveQuoteToClients() {
           const site = (quote.value.clientName || '').trim() || `未命名案場 (${quote.value.no})`;
           clientRecords.value.unshift({
-            id: 'cl_' + Date.now(), siteName: site, clientName: '', phone: '', address: '',
-            quoteNo: quote.value.no || generateQuoteNo(false), status: '已出單', issueDate: quote.value.date || getTodayStr(),
-            paymentDate: '', receivableAmount: quoteGrandTotal.value, receivedAmount: 0,
-            note: quote.value.includeTax ? '由報價單自動建檔（含稅 5%）' : '由報價單自動建檔（未稅）'
+            id: 'cl_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            siteName: site, clientName: '', phone: '', address: '',
+            quoteNo: quote.value.no, status: '已出單', issueDate: quote.value.date || getTodayStr(), paymentDate: '',
+            receivableAmount: quoteGrandTotal.value, receivedAmount: 0,
+            note: quote.value.includeTax ? '由報價單存入（含稅 5%）' : '由報價單存入（未稅）'
           });
-          showToast(`已將「${site}」儲存至帳務頁籤`);
+          showToast(`已將「${site}」存入帳務`);
           activeTab.value = 'clients';
         }
         function exportQuoteExcel() {
           const aoa = [
-            ['凱勝工程行　估價單 (ESTIMATE)'],
+            ['凱勝工程行 估價單 (ESTIMATE)'],
             ['案場名稱(台照)：', quote.value.clientName, '', '編號 No.：', quote.value.no],
             ['開立日期：', quote.value.date, '', '計稅方式：', quote.value.includeTax ? '含稅(5%)' : '未稅'],
-            [], ['項次', '品名', '規格', '數量', '單價', '金額', '備註']
+            [],
+            ['項次', '品名', '規格', '數量', '單價', '金額', '備註']
           ];
-          quote.value.rows.forEach((r, i) => {
-            if (r.name || r.spec || r.qty || r.unitPrice || r.remark) {
-              aoa.push([i + 1, r.name, r.spec, Number(r.qty) || 0, Number(r.unitPrice) || 0, rowAmount(r), r.remark]);
-            }
+          quote.value.rows.forEach((r, idx) => {
+            if (r.name || r.spec || r.qty || r.unitPrice || r.remark) aoa.push([idx + 1, r.name, r.spec, Number(r.qty) || 0, Number(r.unitPrice) || 0, rowAmount(r), r.remark]);
           });
           aoa.push([]);
           if (quote.value.includeTax) {
-            aoa.push(['', '', '', '', '未稅小計', quoteSubtotal.value]);
-            aoa.push(['', '', '', '', '5% 營業稅', quoteTax.value]);
-            aoa.push(['', '', '', '', '含稅總計', quoteGrandTotal.value]);
+            aoa.push(['', '', '', '', '未稅小計', quoteSubtotal.value], ['', '', '', '', '5% 營業稅', quoteTax.value], ['', '', '', '', '含稅總計', quoteGrandTotal.value]);
           } else {
             aoa.push(['', '', '', '', '合計金額(未稅)', quoteSubtotal.value]);
           }
-          aoa.push(['新台幣：', numberToChinese(quoteGrandTotal.value)]);
+          aoa.push(['總額新台幣：', `${numberToChineseSlots(quoteGrandTotal.value)}（${quote.value.includeTax ? '含稅' : '未稅'}）`]);
+          const ws = XLSX.utils.aoa_to_sheet(aoa);
           const wb = XLSX.utils.book_new();
-          XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), '估價單');
-          XLSX.writeFile(wb, `估價單_${quote.value.clientName || quote.value.no}_${quote.value.date}.xlsx`);
+          XLSX.utils.book_append_sheet(wb, ws, '估價單');
+          XLSX.writeFile(wb, `凱勝_估價單_${quote.value.clientName || quote.value.no}_${quote.value.date}.xlsx`);
           showToast('已匯出正式報價單 Excel');
         }
         function printQuote() { window.print(); }
 
-        // ====== 頁籤五：案場／客戶帳務 ======
+        // ====== 頁籤五：帳務 ======
         const clientRecords = ref([]);
         const clientSearch = ref('');
         const clientStatusFilter = ref('');
         const editingClientId = ref(null);
-        const clientForm = ref({
-          siteName: '', clientName: '', phone: '', address: '', quoteNo: '',
-          status: '估價中', issueDate: getTodayStr(), paymentDate: '',
-          receivableAmount: '', receivedAmount: '', note: ''
-        });
+        const clientForm = ref({ siteName: '', clientName: '', phone: '', address: '', quoteNo: '', status: '估價中', issueDate: getTodayStr(), paymentDate: '', receivableAmount: '', receivedAmount: '', note: '' });
+
         function resetClientForm() {
           editingClientId.value = null;
-          clientForm.value = {
-            siteName: '', clientName: '', phone: '', address: '', quoteNo: '',
-            status: '估價中', issueDate: getTodayStr(), paymentDate: '',
-            receivableAmount: '', receivedAmount: '', note: ''
-          };
+          clientForm.value = { siteName: '', clientName: '', phone: '', address: '', quoteNo: '', status: '估價中', issueDate: getTodayStr(), paymentDate: '', receivableAmount: '', receivedAmount: '', note: '' };
         }
         function saveClientRecord() {
-          if (!clientForm.value.siteName) { showToast('請輸入案場名稱', 'error'); return; }
+          if (!clientForm.value.siteName) return;
           const payload = {
-            siteName: clientForm.value.siteName.trim(),
-            clientName: (clientForm.value.clientName || '').trim(),
-            phone: (clientForm.value.phone || '').trim(),
-            address: (clientForm.value.address || '').trim(),
-            quoteNo: (clientForm.value.quoteNo || '').trim(),
-            status: clientForm.value.status || '估價中',
-            issueDate: clientForm.value.issueDate || '',
-            paymentDate: clientForm.value.paymentDate || '',
-            receivableAmount: Number(clientForm.value.receivableAmount) || 0,
-            receivedAmount: Number(clientForm.value.receivedAmount) || 0,
+            siteName: clientForm.value.siteName.trim(), clientName: (clientForm.value.clientName || '').trim(),
+            phone: (clientForm.value.phone || '').trim(), address: (clientForm.value.address || '').trim(),
+            quoteNo: (clientForm.value.quoteNo || '').trim(), status: clientForm.value.status || '估價中',
+            issueDate: clientForm.value.issueDate || '', paymentDate: clientForm.value.paymentDate || '',
+            receivableAmount: Number(clientForm.value.receivableAmount) || 0, receivedAmount: Number(clientForm.value.receivedAmount) || 0,
             note: (clientForm.value.note || '').trim()
           };
           if (editingClientId.value) {
             const idx = clientRecords.value.findIndex(r => r.id === editingClientId.value);
             if (idx !== -1) clientRecords.value.splice(idx, 1, { id: editingClientId.value, ...payload });
-            showToast('已更新案場／客戶帳務紀錄');
+            showToast('已更新帳務紀錄');
           } else {
             clientRecords.value.unshift({ id: 'cl_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), ...payload });
-            showToast('已新增案場／客戶建檔');
+            showToast('已新增案場建檔');
           }
           resetClientForm();
         }
         function editClientRecord(rec) { editingClientId.value = rec.id; clientForm.value = { ...rec }; window.scrollTo({ top: 0, behavior: 'smooth' }); }
-        function deleteClientRecord(id) {
-          const target = clientRecords.value.find(r => r.id === id);
-          askConfirm({
-            title: '確定要刪除這筆帳務紀錄嗎？',
-            message: target ? `即將刪除案場「${target.siteName}」的帳務紀錄，刪除後無法復原。` : '刪除後無法復原，請再次確認。',
-            confirmText: '確定刪除',
-            onConfirm: () => {
-              clientRecords.value = clientRecords.value.filter(r => r.id !== id);
-              if (editingClientId.value === id) resetClientForm();
-              showToast('已刪除該筆案場紀錄');
-            }
+        function confirmDeleteClient(rec) {
+          openConfirm('確定刪除案場紀錄？', `即將刪除「${rec.siteName}」的帳務紀錄，刪除後無法復原。`, () => {
+            clientRecords.value = clientRecords.value.filter(r => r.id !== rec.id);
+            if (editingClientId.value === rec.id) resetClientForm();
+            showToast('已刪除該筆帳務紀錄');
           });
         }
         function applyClientToQuote(rec) {
           quote.value.clientName = rec.siteName;
           if (rec.quoteNo) quote.value.no = rec.quoteNo;
           activeTab.value = 'quote';
-          showToast(`已將「${rec.siteName}」帶入報價單`);
+          showToast(`已帶出「${rec.siteName}」至報價單`);
         }
         function getUnpaidAmount(rec) { return rec.status === '作廢' ? 0 : (Number(rec.receivableAmount) || 0) - (Number(rec.receivedAmount) || 0); }
         function statusBadgeClass(status) {
@@ -1575,54 +1538,43 @@
           return { totalCount: clientRecords.value.length, totalReceivable, totalReceived, totalUnpaid: totalReceivable - totalReceived };
         });
         function exportClientsExcel() {
-          const rows = clientRecords.value.map(r => ({
-            '狀態': r.status, '案場名稱': r.siteName, '客戶名稱': r.clientName || '', '聯絡電話': r.phone || '',
-            '案場地址': r.address || '', '估價單號': r.quoteNo || '', '出單日期': r.issueDate || '',
-            '收款日期': r.paymentDate || '', '應收金額': Number(r.receivableAmount) || 0,
-            '已收金額': Number(r.receivedAmount) || 0, '未收餘額': getUnpaidAmount(r), '備註': r.note || ''
-          }));
+          const rows = clientRecords.value.map(r => ({ '狀態': r.status, '案場名稱': r.siteName, '客戶名稱': r.clientName || '', '聯絡電話': r.phone || '', '案場地址': r.address || '', '估價單號': r.quoteNo || '', '出單日期': r.issueDate || '', '收款日期': r.paymentDate || '', '應收金額': Number(r.receivableAmount) || 0, '已收金額': Number(r.receivedAmount) || 0, '未收餘額': getUnpaidAmount(r), '備註': r.note || '' }));
+          const ws = XLSX.utils.json_to_sheet(rows);
           const wb = XLSX.utils.book_new();
-          XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), '案場客戶帳務');
-          XLSX.writeFile(wb, `案場客戶帳務紀錄_${getTodayStr()}.xlsx`);
-          showToast('已匯出案場客戶帳務 Excel');
+          XLSX.utils.book_append_sheet(wb, ws, '帳務紀錄');
+          XLSX.writeFile(wb, `凱勝_帳務紀錄_${getTodayStr()}.xlsx`);
+          showToast('已匯出帳務紀錄 Excel');
         }
 
-        function formatNumber(val) { return (Number(val) || 0).toLocaleString('zh-TW'); }
-        function formatPrice(val) {
-          const n = Number(val) || 0;
-          return n.toLocaleString('zh-TW', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
-        }
+        function formatNumber(val) { return Math.round(Number(val) || 0).toLocaleString('zh-TW'); }
+        function formatPrice(val) { return (Number(val) || 0).toLocaleString('zh-TW', { minimumFractionDigits: 0, maximumFractionDigits: 2 }); }
 
         onMounted(() => {
-          try {
-            const savedScale = Number(localStorage.getItem(STORAGE_KEY_FONT_SCALE));
-            if ([100, 112.5, 125].includes(savedScale)) {
-              fontScale.value = savedScale;
-              document.documentElement.style.fontSize = `${savedScale}%`;
-            }
-          } catch {}
+          try { const f = localStorage.getItem(STORAGE_KEY_FONT); if (f) setFontScale(f); else setFontScale('normal'); } catch { setFontScale('normal'); }
           try { const s = localStorage.getItem(STORAGE_KEY_COSTS); costRecords.value = s ? JSON.parse(s) : DEFAULT_COST_RECORDS; } catch { costRecords.value = DEFAULT_COST_RECORDS; }
-          try { const s = localStorage.getItem(STORAGE_KEY_CALC_SHEET); if (s) { const p = JSON.parse(s); if (p && Array.isArray(p.rows)) calcSheet.value = p; } } catch {}
+          try { const s = localStorage.getItem(STORAGE_KEY_WORKSHEET); if (s) worksheet.value = JSON.parse(s); } catch {}
           try { const s = localStorage.getItem(STORAGE_KEY_QUOTE); if (s) { const p = JSON.parse(s); if (p && Array.isArray(p.rows)) quote.value = p; } } catch {}
           try { const s = localStorage.getItem(STORAGE_KEY_CLIENTS); clientRecords.value = s ? JSON.parse(s) : DEFAULT_CLIENT_RECORDS; } catch { clientRecords.value = DEFAULT_CLIENT_RECORDS; }
         });
 
         watch(costRecords, v => localStorage.setItem(STORAGE_KEY_COSTS, JSON.stringify(v)), { deep: true });
-        watch(calcSheet, v => localStorage.setItem(STORAGE_KEY_CALC_SHEET, JSON.stringify(v)), { deep: true });
+        watch(worksheet, v => localStorage.setItem(STORAGE_KEY_WORKSHEET, JSON.stringify(v)), { deep: true });
         watch(quote, v => localStorage.setItem(STORAGE_KEY_QUOTE, JSON.stringify(v)), { deep: true });
         watch(clientRecords, v => localStorage.setItem(STORAGE_KEY_CLIENTS, JSON.stringify(v)), { deep: true });
 
         return {
-          activeTab, toast, fontScale, setFontScale, confirmDialog, closeConfirm, runConfirmAction, voiceTarget, toggleVoice,
+          activeTab, fontScale, setFontScale, toast, confirmModal, runConfirmAction, voiceTarget, startVoiceInput,
           costRecords, dbSearch, dbSupplierFilter, dbOnlyLatest, newRecord, uniqueSuppliers, latestCostItems, filteredDbRecords,
-          addCostRecord, resetForm, prefillUpdateForm, deleteCostRecord, exportDbExcel, exportDbJson, importDbFile,
-          searchQuery, searchSupplierFilter, searchOnlyLatest, filteredSearchItems, exportSearchExcel,
-          calcSearchQuery, calcSearchFocused, calcSearchResults, handleCalcSearchBlur, selectSearchItemForCalc,
-          calcSheet, addItemToCalc, onCalcRowNameChange, addBlankCalcRow, removeCalcRow, createNewCalcSheet, clearCalcRows,
-          calcRowAmount, calcSubtotal, calcProfitAmount, calcGrandTotal, sendCalcToQuote, exportCalcExcel,
-          quoteSearchQuery, quoteSearchFocused, quoteSearchResults, handleQuoteSearchBlur, selectSearchItemForQuote, saveQuoteToClients,
-          quote, createNewQuote, addBlankQuoteRow, removeQuoteRow, clearQuoteRows, addItemToQuote, rowAmount, quoteSubtotal, quoteTax, quoteGrandTotal, numberToChinese, exportQuoteExcel, printQuote,
-          clientRecords, clientSearch, clientStatusFilter, editingClientId, clientForm, resetClientForm, saveClientRecord, editClientRecord, deleteClientRecord, applyClientToQuote, getUnpaidAmount, statusBadgeClass, filteredClientRecords, clientSummary, exportClientsExcel, formatNumber, formatPrice
+          addCostRecord, resetForm, prefillUpdateForm, confirmDeleteCost, exportDbExcel, exportDbJson, importDbFile,
+          searchQuery, searchSupplierFilter, searchOnlyLatest, filteredSearchItems,
+          worksheet, confirmNewWorksheet, addBlankWorksheetRow, removeWorksheetRow, autoFillWorksheetCost, addItemToWorksheet,
+          worksheetRowCost, worksheetCostSubtotal, worksheetProfitAmount, worksheetGrandTotal, sendWorksheetToQuote, exportWorksheetExcel,
+          quoteSearchQuery, quoteSearchFocused, quoteSearchResults, handleQuoteSearchBlur, selectSearchItemForQuote,
+          quote, confirmNewQuote, addBlankQuoteRow, removeQuoteRow, confirmClearQuote, addItemToQuote, saveQuoteToClients,
+          rowAmount, quoteSubtotal, quoteTax, quoteGrandTotal, numberToChinese, numberToChineseSlots, exportQuoteExcel, printQuote,
+          clientRecords, clientSearch, clientStatusFilter, editingClientId, clientForm, resetClientForm, saveClientRecord,
+          editClientRecord, confirmDeleteClient, applyClientToQuote, getUnpaidAmount, statusBadgeClass, filteredClientRecords, clientSummary, exportClientsExcel,
+          formatNumber, formatPrice
         };
       }
     }).mount('#app');
