@@ -494,7 +494,7 @@
       <!-- 頁籤三：試算表 -->
       <!-- ========================================================= -->
       <section v-show="activeTab === 'worksheet'" class="no-print space-y-4">
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div class="sticky top-2 z-30 bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200 p-4 shadow-md flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div class="flex flex-wrap items-center gap-2.5">
             <h2 class="text-base font-bold text-slate-900">試算表</h2>
             <button @click="confirmNewWorksheet" class="px-3 py-2 text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition">+ 新增空白試算表</button>
@@ -579,6 +579,13 @@
                   <td colspan="2" class="px-2 py-1.5 text-xs text-slate-500">未稅</td>
                 </tr>
                 <tr>
+                  <td colspan="4" class="px-3 py-1.5 text-right font-semibold text-slate-700">人力成本</td>
+                  <td class="px-2 py-1">
+                    <input v-model.number="worksheet.laborCost" type="number" min="0" step="1" placeholder="0" class="w-full text-right border-b border-slate-400 font-mono outline-none bg-transparent" />
+                  </td>
+                  <td colspan="2" class="px-2 py-1.5 text-xs text-slate-500">工資</td>
+                </tr>
+                <tr>
                   <td colspan="4" class="px-3 py-1.5 text-right font-semibold text-slate-700">
                     利潤加成（
                     <input v-model.number="worksheet.marginPercent" type="number" step="1" class="w-14 text-center border-b border-slate-400 font-mono outline-none bg-transparent" />
@@ -587,24 +594,23 @@
                   <td class="px-2 py-1.5 text-right font-mono font-semibold text-emerald-700">+{{ formatPrice(worksheetProfitAmount) }}</td>
                   <td colspan="2" class="px-2 py-1.5 text-xs text-slate-500">預設 30%</td>
                 </tr>
-                <tr>
-                  <td colspan="4" class="px-3 py-1.5 text-right font-semibold text-slate-700">人力成本</td>
-                  <td class="px-2 py-1">
-                    <input v-model.number="worksheet.laborCost" type="number" min="0" step="1" placeholder="0" class="w-full text-right border-b border-slate-400 font-mono outline-none bg-transparent" />
-                  </td>
-                  <td colspan="2" class="px-2 py-1.5 text-xs text-slate-500">工資</td>
-                </tr>
                 <tr class="bg-slate-50">
                   <td colspan="4" class="px-3 py-2 text-right font-bold text-[#2e1f4d]">預估總額（未稅）</td>
                   <td class="px-2 py-2 text-right font-mono font-bold text-lg text-[#2e1f4d]">${{ formatNumber(worksheetGrandTotal) }}</td>
-                  <td colspan="2" class="px-2 py-2 text-xs font-semibold text-[#2e1f4d]">成本+利潤+人力</td>
+                  <td colspan="2" class="px-2 py-2 text-xs font-semibold text-[#2e1f4d]">(材料+人力)×(1+利潤%)</td>
                 </tr>
               </tfoot>
             </table>
           </div>
 
           <datalist id="cost-namespec-list">
-            <option v-for="item in latestCostItems" :key="item.groupKey" :value="item.nameSpec"></option>
+            <option
+              v-for="item in latestCostItems"
+              :key="item.groupKey"
+              :value="`${item.supplier}｜${item.nameSpec}`"
+            >
+              ${{ formatPrice(item.unitPrice) }}（{{ item.updatedDate }}）
+            </option>
           </datalist>
         </div>
       </section>
@@ -613,7 +619,7 @@
       <!-- 頁籤四：正式報價單（省墨水白底・凱勝工程行・經手人） -->
       <!-- ========================================================= -->
       <section v-show="activeTab === 'quote'" class="space-y-4">
-        <div class="no-print bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div class="no-print sticky top-2 z-30 bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200 p-4 shadow-md flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div class="flex flex-wrap items-center gap-2.5 flex-1">
             <button @click="confirmNewQuote" class="px-3 py-2 text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition">+ 新增報價單</button>
 
@@ -766,7 +772,7 @@
                     <input v-model.number="row.qty" type="number" step="any" min="0" class="estimate-input w-full outline-none bg-transparent text-sm text-right font-mono" />
                   </td>
                   <td class="px-1.5">
-                    <input v-model.number="row.unitPrice" type="number" step="any" min="0" class="estimate-input w-full outline-none bg-transparent text-sm text-right font-mono" />
+                    <input v-model.number="row.unitPrice" type="number" step="0.01" min="0" class="estimate-input w-full outline-none bg-transparent text-sm text-right font-mono" />
                   </td>
                   <td class="px-2 text-right font-mono text-sm">
                     <span v-if="rowAmount(row) > 0">{{ formatNumber(rowAmount(row)) }}</span>
@@ -1296,12 +1302,29 @@
           if (worksheet.value.rows.length === 0) addBlankWorksheetRow();
         }
         function autoFillWorksheetCost(row) {
-          const txt = (row.nameSpec || '').trim().toLowerCase();
-          if (!txt) return;
-          const match = latestCostItems.value.find(i => i.nameSpec.toLowerCase() === txt) || latestCostItems.value.find(i => i.nameSpec.toLowerCase().includes(txt));
+          const raw = (row.nameSpec || '').trim();
+          if (!raw) return;
+
+          // 1. 優先精準比對「材料行｜品名/規格」格式，避免不同材料行同名抓錯價格
+          const exactBySupplier = latestCostItems.value.find(
+            i => `${i.supplier}｜${i.nameSpec}` === raw
+          );
+          if (exactBySupplier) {
+            row.nameSpec = exactBySupplier.nameSpec;
+            row.costUnitPrice = Number(exactBySupplier.unitPrice) || 0;
+            row.remark = exactBySupplier.supplier;
+            if (!row.qty) row.qty = 1;
+            return;
+          }
+
+          // 2. 若使用者手動輸入無前綴，則依品名比對
+          const txt = raw.toLowerCase();
+          const match = latestCostItems.value.find(i => i.nameSpec.toLowerCase() === txt) ||
+                        latestCostItems.value.find(i => i.nameSpec.toLowerCase().includes(txt));
           if (match) {
             row.nameSpec = match.nameSpec;
             row.costUnitPrice = Number(match.unitPrice) || 0;
+            if (!row.remark) row.remark = match.supplier;
             if (!row.qty) row.qty = 1;
           }
         }
@@ -1317,8 +1340,9 @@
           return Number(((Number(row.qty) || 0) * (Number(row.costUnitPrice) || 0)).toFixed(2));
         }
         const worksheetCostSubtotal = computed(() => Number(worksheet.value.rows.reduce((s, r) => s + worksheetRowCost(r), 0).toFixed(2)));
-        const worksheetProfitAmount = computed(() => Number((worksheetCostSubtotal.value * ((Number(worksheet.value.marginPercent) || 0) / 100)).toFixed(2)));
-        const worksheetGrandTotal = computed(() => Math.round(worksheetCostSubtotal.value + worksheetProfitAmount.value + (Number(worksheet.value.laborCost) || 0)));
+        const worksheetBaseCost = computed(() => Number((worksheetCostSubtotal.value + (Number(worksheet.value.laborCost) || 0)).toFixed(2)));
+        const worksheetProfitAmount = computed(() => Number((worksheetBaseCost.value * ((Number(worksheet.value.marginPercent) || 0) / 100)).toFixed(2)));
+        const worksheetGrandTotal = computed(() => Math.round(worksheetBaseCost.value + worksheetProfitAmount.value));
 
         function sendWorksheetToQuote() {
           const margin = Number(worksheet.value.marginPercent) || 0;
@@ -1330,11 +1354,11 @@
               name: r.nameSpec,
               spec: '',
               qty: Number(r.qty) || 1,
-              unitPrice: Math.round((Number(r.costUnitPrice) || 0) * factor),
-              remark: r.remark || ''
+              unitPrice: Number(((Number(r.costUnitPrice) || 0) * factor).toFixed(2)),
+              remark: ''
             }));
           if (Number(worksheet.value.laborCost) > 0) {
-            newRows.push({ id: 'qr_labor_' + Date.now(), name: '施工工資 / 人力成本', spec: '式', qty: 1, unitPrice: Math.round(Number(worksheet.value.laborCost)), remark: '' });
+            newRows.push({ id: 'qr_labor_' + Date.now(), name: '施工工資 / 人力成本', spec: '式', qty: 1, unitPrice: Number((Number(worksheet.value.laborCost) * factor).toFixed(2)), remark: '' });
           }
           if (newRows.length === 0) { showToast('試算表目前沒有項目可帶入', 'error'); return; }
           quote.value.clientName = worksheet.value.title || quote.value.clientName;
@@ -1352,7 +1376,13 @@
           worksheet.value.rows.forEach((r, i) => {
             if (r.nameSpec || r.qty || r.costUnitPrice) aoa.push([i + 1, r.nameSpec, Number(r.qty) || 0, Number(r.costUnitPrice) || 0, worksheetRowCost(r), r.remark]);
           });
-          aoa.push([], ['', '', '', '材料成本小計', worksheetCostSubtotal.value], ['', '', '', `利潤 (${worksheet.value.marginPercent}%)`, worksheetProfitAmount.value], ['', '', '', '人力成本', Number(worksheet.value.laborCost) || 0], ['', '', '', '預估總額(未稅)', worksheetGrandTotal.value]);
+          aoa.push(
+            [],
+            ['', '', '', '材料成本小計', worksheetCostSubtotal.value],
+            ['', '', '', '人力成本', Number(worksheet.value.laborCost) || 0],
+            ['', '', '', `利潤加成 (${worksheet.value.marginPercent}%)`, worksheetProfitAmount.value],
+            ['', '', '', '預估總額(未稅)', worksheetGrandTotal.value]
+          );
           const ws = XLSX.utils.aoa_to_sheet(aoa);
           const wb = XLSX.utils.book_new();
           XLSX.utils.book_append_sheet(wb, ws, '試算表');
@@ -1381,7 +1411,7 @@
         }
         function addItemToQuote(item) {
           const emptyIdx = quote.value.rows.findIndex(r => !r.name && !r.spec && !r.unitPrice);
-          const entry = { id: 'qr_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5), name: item.nameSpec, spec: '', qty: 1, unitPrice: Math.round(Number(item.unitPrice) || 0), remark: '' };
+          const entry = { id: 'qr_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5), name: item.nameSpec, spec: '', qty: 1, unitPrice: Number((Number(item.unitPrice) || 0).toFixed(2)), remark: '' };
           if (emptyIdx !== -1) quote.value.rows.splice(emptyIdx, 1, entry);
           else quote.value.rows.push(entry);
           activeTab.value = 'quote';
